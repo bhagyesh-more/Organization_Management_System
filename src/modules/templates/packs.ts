@@ -64,6 +64,11 @@ const DEFAULT_MEMBER_PERMS: Array<{ key: PermissionKey; scope: PermissionScope }
   { key: "contribution.submit", scope: "org" },
 ];
 
+const STUDENT_EXCOM_PERMS: Array<{ key: PermissionKey; scope: PermissionScope }> =
+  DEFAULT_LEAD_PERMS.map((perm) =>
+    perm.key === "task.assign" ? { key: perm.key, scope: "org" } : perm
+  );
+
 export const ORG_TEMPLATE_PACKS: readonly OrgTemplatePack[] = [
   {
     key: "student_branch",
@@ -75,14 +80,19 @@ export const ORG_TEMPLATE_PACKS: readonly OrgTemplatePack[] = [
       unitPlural: "Committees",
       memberSingular: "Member",
       memberPlural: "Members",
-      leadTitle: "Committee Head",
+      leadTitle: "Executive Committee",
       projectSingular: "Initiative",
       contributionLabel: "Contribution Passport",
     },
     defaultUnitTypes: ["executive", "committee", "chapter"],
     roles: [
-      { key: "admin", name: "Workspace Admin", isAdmin: true, permissions: [] },
-      { key: "committee_head", name: "Committee Head", isAdmin: false, permissions: DEFAULT_LEAD_PERMS },
+      { key: "org_manager", name: "Organization Manager", isAdmin: true, permissions: [] },
+      {
+        key: "executive_committee",
+        name: "Executive Committee",
+        isAdmin: false,
+        permissions: STUDENT_EXCOM_PERMS,
+      },
       { key: "member", name: "Member", isAdmin: false, permissions: DEFAULT_MEMBER_PERMS },
     ],
     statuses: [
