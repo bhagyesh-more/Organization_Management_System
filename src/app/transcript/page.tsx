@@ -2,6 +2,8 @@ import Link from "next/link";
 import { requireAuthenticatedUser } from "@/modules/organizations/context";
 import { Award, ExternalLink } from "lucide-react";
 
+export const dynamic = "force-dynamic";
+
 /**
  * User-owned Cross-Org Contribution Transcript.
  * Aggregates ONLY the signed-in user's verified contributions across every

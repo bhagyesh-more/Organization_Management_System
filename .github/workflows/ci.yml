@@ -36,9 +36,17 @@ jobs:
 
       - name: Production build
         run: npm run build
+        env:
+          NEXT_PUBLIC_APP_URL: http://localhost:3099
+          NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
       - name: E2E smoke tests
         run: npm run test:e2e
+        env:
+          NEXT_PUBLIC_APP_URL: http://localhost:3099
+          NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key

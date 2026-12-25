@@ -4,6 +4,8 @@ import { signOutAction } from "@/modules/organizations/actions";
 import { OnboardingForm } from "@/components/oms/onboarding-form";
 import { ArrowRight, Building2, LogOut } from "lucide-react";
 
+export const dynamic = "force-dynamic";
+
 export default async function OnboardingPage() {
   const { user } = await requireAuthenticatedUser();
   const orgs = await loadMyOrganizations();
