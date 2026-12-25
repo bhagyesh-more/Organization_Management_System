@@ -26,6 +26,16 @@ test.describe("OMS public routes & template preview", () => {
     await page.goto("/verify/invalid-token-00000000000000");
     await expect(page.getByRole("heading", { name: /Proof link not found/i })).toBeVisible();
   });
+  test("renders without horizontal overflow on mobile viewport (390x844)", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const route of ["/", "/login", "/signup"]) {
+      await page.goto(route);
+      const overflows = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1
+      );
+      expect(overflows, `Horizontal overflow detected on ${route}`).toBe(false);
+    }
+  });
 });
 
 test.describe("Auth redirects & API security guards", () => {

@@ -421,7 +421,7 @@ export function AvailabilityForm({
         name="availabilityNote"
         defaultValue={currentNote ?? ""}
         placeholder="Optional context (e.g., 'Finals until May 10')"
-        className="min-w-60 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        className="w-full flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm sm:min-w-60"
       />
       <button
         type="submit"
