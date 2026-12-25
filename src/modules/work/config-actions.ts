@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { loadOrgWorkspace } from "@/modules/organizations/context";
+import { PERMISSION_KEYS } from "@/modules/rbac/permissions";
 import { canDeleteRole } from "@/modules/organizations/governance";
 
 export interface ConfigActionState {
@@ -158,43 +159,92 @@ export async function createRoleAction(
   return { success: `Role "${name}" created.` };
 }
 
-export async function toggleRolePermissionAction(formData: FormData) {
-  const orgSlug = String(formData.get("orgSlug") ?? "");
-  const roleId = String(formData.get("roleId") ?? "");
-  const permissionKey = String(formData.get("permissionKey") ?? "");
-  const enabled = formData.get("nextEnabled") === "true";
-  const scope = formData.get("scope") === "unit" ? "unit" : "org";
+const setPermissionSchema = z.object({
+  orgSlug: z.string().min(1),
+  roleId: z.string().uuid(),
+  permissionKey: z.enum(PERMISSION_KEYS),
+  scope: z.enum(["off", "unit", "org"]),
+});
 
-  if (!orgSlug || !roleId || !permissionKey) return;
+export interface SetPermissionResult {
+  ok: boolean;
+  error?: string;
+  scope?: "off" | "unit" | "org";
+}
 
-  const ctx = await loadOrgWorkspace(orgSlug);
-  if (!ctx) return;
+export async function setRolePermissionAction(input: {
+  orgSlug: string;
+  roleId: string;
+  permissionKey: string;
+  scope: "off" | "unit" | "org";
+}): Promise<SetPermissionResult> {
+  const parsed = setPermissionSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid permission update." };
+  }
 
-  if (enabled) {
-    await ctx.supabase.from("role_permissions").upsert({
-      org_id: ctx.org.id,
-      role_id: roleId,
-      permission_key: permissionKey,
-      scope,
-    });
-  } else {
-    await ctx.supabase
+  const ctx = await loadOrgWorkspace(parsed.data.orgSlug);
+  if (!ctx) return { ok: false, error: "Workspace not found or unauthorized." };
+
+  const { data: canManage } = await ctx.supabase.rpc("has_org_permission", {
+    target_org_id: ctx.org.id,
+    perm_key: "role.manage",
+  });
+  if (!canManage) {
+    return { ok: false, error: "You do not have permission to edit role permissions." };
+  }
+
+  const { data: role } = await ctx.supabase
+    .from("roles")
+    .select("id, is_admin, name")
+    .eq("org_id", ctx.org.id)
+    .eq("id", parsed.data.roleId)
+    .maybeSingle();
+
+  if (!role) return { ok: false, error: "Role not found." };
+  if (role.is_admin) {
+    return { ok: false, error: "Admin/manager roles automatically hold all permissions." };
+  }
+
+  if (parsed.data.scope === "off") {
+    const { error } = await ctx.supabase
       .from("role_permissions")
       .delete()
       .eq("org_id", ctx.org.id)
-      .eq("role_id", roleId)
-      .eq("permission_key", permissionKey);
+      .eq("role_id", role.id)
+      .eq("permission_key", parsed.data.permissionKey);
+    if (error) return { ok: false, error: error.message };
+  } else {
+    const { error } = await ctx.supabase
+      .from("role_permissions")
+      .upsert(
+        {
+          org_id: ctx.org.id,
+          role_id: role.id,
+          permission_key: parsed.data.permissionKey,
+          scope: parsed.data.scope,
+        },
+        { onConflict: "role_id,permission_key" }
+      );
+    if (error) return { ok: false, error: error.message };
   }
 
   await ctx.supabase.from("audit_logs").insert({
     org_id: ctx.org.id,
     actor_user_id: ctx.user.id,
-    action: enabled ? "role.permission_granted" : "role.permission_revoked",
+    action: parsed.data.scope === "off" ? "role.permission_revoked" : "role.permission_updated",
     entity_type: "role_permission",
-    metadata: { role_id: roleId, permission_key: permissionKey, scope },
+    entity_id: role.id,
+    metadata: {
+      role_id: role.id,
+      role_name: role.name,
+      permission_key: parsed.data.permissionKey,
+      scope: parsed.data.scope,
+    },
   });
 
   revalidatePath(`/org/${ctx.org.slug}/settings`);
+  return { ok: true, scope: parsed.data.scope };
 }
 
 export async function deleteRoleAction(
