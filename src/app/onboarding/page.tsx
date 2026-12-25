@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { loadMyOrganizations, requireAuthenticatedUser } from "@/modules/organizations/context";
 import { signOutAction } from "@/modules/organizations/actions";
+import { canCreateOrganization } from "@/modules/organizations/governance";
 import { OnboardingForm } from "@/components/oms/onboarding-form";
-import { ArrowRight, Building2, LogOut } from "lucide-react";
+import { ArrowRight, Building2, Lock, LogOut } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
 export default async function OnboardingPage() {
   const { user } = await requireAuthenticatedUser();
   const orgs = await loadMyOrganizations();
+  const canCreate = canCreateOrganization(user.email, process.env.PLATFORM_ADMIN_EMAILS);
 
   return (
     <main className="mx-auto max-w-4xl px-6 py-10 lg:py-14">
@@ -77,12 +79,25 @@ export default async function OnboardingPage() {
 
       <section className="mt-10 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-semibold text-slate-900">Create a new organization</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Each organization gets an isolated workspace powered by Row-Level Security.
-        </p>
-        <div className="mt-6">
-          <OnboardingForm />
-        </div>
+        {canCreate ? (
+          <>
+            <p className="mt-1 text-sm text-slate-600">
+              Each organization gets an isolated workspace powered by Row-Level Security.
+            </p>
+            <div className="mt-6">
+              <OnboardingForm />
+            </div>
+          </>
+        ) : (
+          <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+            <p>
+              Organization creation is restricted to platform administrators. Please ask your
+              platform administrator to create the workspace and share an Organization Manager invite
+              link.
+            </p>
+          </div>
+        )}
       </section>
     </main>
   );

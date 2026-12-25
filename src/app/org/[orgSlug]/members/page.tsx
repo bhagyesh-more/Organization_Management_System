@@ -1,6 +1,13 @@
 import { notFound } from "next/navigation";
 import { loadOrgWorkspace } from "@/modules/organizations/context";
-import { InviteMemberForm } from "@/components/oms/member-controls";
+import { canRemoveAdminAssignment } from "@/modules/organizations/governance";
+import {
+  AssignRoleForm,
+  InviteMemberForm,
+  RemoveRoleButton,
+  RevokeInviteButton,
+  TransferManagerForm,
+} from "@/components/oms/member-controls";
 
 const AVAILABILITY_BADGE: Record<string, string> = {
   available: "bg-emerald-50 text-emerald-800 border-emerald-200",
@@ -18,7 +25,13 @@ export default async function MembersPage({
   const ctx = await loadOrgWorkspace(orgSlug);
   if (!ctx) notFound();
 
-  const [{ data: memberships }, { data: roles }, { data: canInvite }] = await Promise.all([
+  const [
+    { data: memberships },
+    { data: roles },
+    { data: assignments },
+    { data: canInvite },
+    { data: canManage },
+  ] = await Promise.all([
     ctx.supabase
       .from("org_memberships")
       .select("id, user_id, title, status, availability, joined_at")
@@ -26,22 +39,91 @@ export default async function MembersPage({
       .order("joined_at", { ascending: true }),
     ctx.supabase
       .from("roles")
-      .select("id, name")
+      .select("id, name, is_admin")
       .eq("org_id", ctx.org.id)
       .order("name", { ascending: true }),
+    ctx.supabase
+      .from("member_role_assignments")
+      .select("id, membership_id, role_id, unit_id")
+      .eq("org_id", ctx.org.id),
     ctx.supabase.rpc("has_org_permission", {
       target_org_id: ctx.org.id,
       perm_key: "member.invite",
     }),
+    ctx.supabase.rpc("has_org_permission", {
+      target_org_id: ctx.org.id,
+      perm_key: "member.manage",
+    }),
   ]);
 
-  const userIds = (memberships ?? []).map((m) => m.user_id);
-  const { data: profiles } =
-    userIds.length > 0
-      ? await ctx.supabase.from("profiles").select("id, full_name, email").in("id", userIds)
-      : { data: [] };
+  const [{ data: profiles }, { data: pendingInvites }] = await Promise.all([
+    (memberships ?? []).length > 0
+      ? ctx.supabase
+          .from("profiles")
+          .select("id, full_name, email")
+          .in(
+            "id",
+            (memberships ?? []).map((m) => m.user_id)
+          )
+      : Promise.resolve({ data: [] as Array<{ id: string; full_name: string; email: string }> }),
+    canInvite
+      ? ctx.supabase
+          .from("org_invitations")
+          .select("id, email, role_id, unit_id, expires_at")
+          .eq("org_id", ctx.org.id)
+          .is("accepted_at", null)
+          .is("revoked_at", null)
+          .order("created_at", { ascending: false })
+      : Promise.resolve({
+          data: [] as Array<{
+            id: string;
+            email: string;
+            role_id: string;
+            unit_id: string | null;
+            expires_at: string;
+          }>,
+        }),
+  ]);
 
   const profileMap = new Map((profiles ?? []).map((p) => [p.id, p]));
+  const roleMap = new Map((roles ?? []).map((r) => [r.id, r]));
+  const unitMap = new Map(ctx.units.map((u) => [u.id, u]));
+  const activeMembershipIds = new Set(
+    (memberships ?? []).filter((m) => m.status === "active").map((m) => m.id)
+  );
+
+  const assignmentsByMember = new Map<
+    string,
+    Array<{ id: string; role_id: string; unit_id: string | null }>
+  >();
+  let totalActiveAdminAssignments = 0;
+
+  for (const row of assignments ?? []) {
+    const list = assignmentsByMember.get(row.membership_id) ?? [];
+    list.push(row);
+    assignmentsByMember.set(row.membership_id, list);
+
+    const role = roleMap.get(row.role_id);
+    if (role?.is_admin && activeMembershipIds.has(row.membership_id)) {
+      totalActiveAdminAssignments += 1;
+    }
+  }
+
+  const activeMemberOptions = (memberships ?? [])
+    .filter((m) => m.status === "active")
+    .map((m) => {
+      const profile = profileMap.get(m.user_id);
+      return {
+        membershipId: m.id,
+        label: profile?.full_name
+          ? `${profile.full_name} (${profile.email})`
+          : (profile?.email ?? "Member"),
+      };
+    });
+
+  const transferCandidates = activeMemberOptions.filter(
+    (opt) => opt.membershipId !== ctx.membership.id
+  );
 
   return (
     <div className="space-y-6">
@@ -58,17 +140,31 @@ export default async function MembersPage({
         <InviteMemberForm
           orgSlug={ctx.org.slug}
           unitLabel={ctx.terminology.unitSingular}
-          roles={roles ?? []}
+          roles={(roles ?? []).map((r) => ({ id: r.id, name: r.name }))}
           units={ctx.units.map((u) => ({ id: u.id, name: u.name }))}
         />
       ) : null}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      {canManage ? (
+        <AssignRoleForm
+          orgSlug={ctx.org.slug}
+          unitLabel={ctx.terminology.unitSingular}
+          members={activeMemberOptions}
+          roles={(roles ?? []).map((r) => ({ id: r.id, name: r.name }))}
+          units={ctx.units.map((u) => ({ id: u.id, name: u.name }))}
+        />
+      ) : null}
+
+      {ctx.isAdmin && transferCandidates.length > 0 ? (
+        <TransferManagerForm orgSlug={ctx.org.slug} candidates={transferCandidates} />
+      ) : null}
+
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
             <tr>
               <th className="px-4 py-3 font-medium">{ctx.terminology.memberSingular}</th>
-              <th className="px-4 py-3 font-medium">Role title</th>
+              <th className="px-4 py-3 font-medium">Roles &amp; scope</th>
               <th className="px-4 py-3 font-medium">Lifecycle</th>
               <th className="px-4 py-3 font-medium">Availability</th>
               <th className="px-4 py-3 font-medium">Joined</th>
@@ -78,6 +174,7 @@ export default async function MembersPage({
             {(memberships ?? []).map((m) => {
               const profile = profileMap.get(m.user_id);
               const badge = AVAILABILITY_BADGE[m.availability] ?? AVAILABILITY_BADGE.balanced;
+              const memberRoles = assignmentsByMember.get(m.id) ?? [];
               return (
                 <tr key={m.id}>
                   <td className="px-4 py-3">
@@ -86,10 +183,51 @@ export default async function MembersPage({
                     </p>
                     <p className="text-xs text-slate-500">{profile?.email}</p>
                   </td>
-                  <td className="px-4 py-3 text-slate-700">{m.title ?? "—"}</td>
+                  <td className="px-4 py-3">
+                    {memberRoles.length === 0 ? (
+                      <span className="text-xs text-slate-400">No role assigned</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {memberRoles.map((assignment) => {
+                          const role = roleMap.get(assignment.role_id);
+                          const unit = assignment.unit_id
+                            ? unitMap.get(assignment.unit_id)
+                            : null;
+                          const label = `${role?.name ?? "Role"} · ${unit?.name ?? "All / Org-wide"}`;
+                          const removeGuard = canRemoveAdminAssignment({
+                            assignmentIsAdmin: Boolean(role?.is_admin),
+                            totalActiveAdminAssignments,
+                          });
+                          return (
+                            <span
+                              key={assignment.id}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                                role?.is_admin
+                                  ? "border-amber-200 bg-amber-50 text-amber-900"
+                                  : "border-slate-200 bg-slate-50 text-slate-700"
+                              }`}
+                            >
+                              {label}
+                              {canManage ? (
+                                <RemoveRoleButton
+                                  orgSlug={ctx.org.slug}
+                                  assignmentId={assignment.id}
+                                  label={label}
+                                  disabled={!removeGuard.allowed}
+                                  disabledReason={removeGuard.reason}
+                                />
+                              ) : null}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </td>
                   <td className="px-4 py-3 capitalize text-slate-700">{m.status}</td>
                   <td className="px-4 py-3">
-                    <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${badge}`}>
+                    <span
+                      className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${badge}`}
+                    >
                       {m.availability}
                     </span>
                   </td>
@@ -102,6 +240,48 @@ export default async function MembersPage({
           </tbody>
         </table>
       </div>
+
+      {canInvite && (pendingInvites ?? []).length > 0 ? (
+        <section className="rounded-xl border border-slate-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-slate-900">Pending Invitations</h2>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 text-slate-500">
+                <tr>
+                  <th className="py-2 pr-3 font-medium">Email</th>
+                  <th className="py-2 pr-3 font-medium">Role</th>
+                  <th className="py-2 pr-3 font-medium">Scope</th>
+                  <th className="py-2 pr-3 font-medium">Expires</th>
+                  <th className="py-2 text-right font-medium">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {(pendingInvites ?? []).map((inv) => {
+                  const role = roleMap.get(inv.role_id);
+                  const unit = inv.unit_id ? unitMap.get(inv.unit_id) : null;
+                  return (
+                    <tr key={inv.id}>
+                      <td className="py-2 pr-3 font-medium text-slate-900">{inv.email}</td>
+                      <td className="py-2 pr-3 text-slate-700">{role?.name ?? "Role"}</td>
+                      <td className="py-2 pr-3 text-slate-600">
+                        {unit?.name ?? "All / Org-wide"}
+                      </td>
+                      <td className="py-2 pr-3 text-slate-500">{inv.expires_at.slice(0, 10)}</td>
+                      <td className="py-2 text-right">
+                        <RevokeInviteButton
+                          orgSlug={ctx.org.slug}
+                          invitationId={inv.id}
+                          email={inv.email}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

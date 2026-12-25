@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { loadOrgWorkspace } from "@/modules/organizations/context";
+import { canDeleteRole } from "@/modules/organizations/governance";
 
 export interface ConfigActionState {
   error?: string;
@@ -194,4 +195,81 @@ export async function toggleRolePermissionAction(formData: FormData) {
   });
 
   revalidatePath(`/org/${ctx.org.slug}/settings`);
+}
+
+export async function deleteRoleAction(
+  _prev: ConfigActionState,
+  formData: FormData
+): Promise<ConfigActionState> {
+  const orgSlug = String(formData.get("orgSlug") ?? "");
+  const roleId = String(formData.get("roleId") ?? "");
+
+  if (!orgSlug || !roleId) {
+    return { error: "Missing role identifier." };
+  }
+
+  const ctx = await loadOrgWorkspace(orgSlug);
+  if (!ctx) return { error: "Workspace not found or unauthorized." };
+
+  const { data: canManage } = await ctx.supabase.rpc("has_org_permission", {
+    target_org_id: ctx.org.id,
+    perm_key: "role.manage",
+  });
+  if (!canManage) {
+    return { error: "You do not have permission to delete roles." };
+  }
+
+  const [{ data: role }, { count: assignmentCount }, { count: totalAdminRoles }] =
+    await Promise.all([
+      ctx.supabase
+        .from("roles")
+        .select("id, key, name, is_system, is_admin")
+        .eq("org_id", ctx.org.id)
+        .eq("id", roleId)
+        .maybeSingle(),
+      ctx.supabase
+        .from("member_role_assignments")
+        .select("id", { count: "exact", head: true })
+        .eq("org_id", ctx.org.id)
+        .eq("role_id", roleId),
+      ctx.supabase
+        .from("roles")
+        .select("id", { count: "exact", head: true })
+        .eq("org_id", ctx.org.id)
+        .eq("is_admin", true),
+    ]);
+
+  if (!role) return { error: "Role not found." };
+
+  const check = canDeleteRole({
+    isSystem: role.is_system,
+    isAdmin: role.is_admin,
+    assignmentCount: assignmentCount ?? 0,
+    totalAdminRoles: totalAdminRoles ?? 0,
+  });
+
+  if (!check.allowed) {
+    return { error: check.reason ?? "This role cannot be deleted." };
+  }
+
+  const { error } = await ctx.supabase
+    .from("roles")
+    .delete()
+    .eq("org_id", ctx.org.id)
+    .eq("id", roleId);
+
+  if (error) return { error: error.message };
+
+  await ctx.supabase.from("audit_logs").insert({
+    org_id: ctx.org.id,
+    actor_user_id: ctx.user.id,
+    action: "role.deleted",
+    entity_type: "role",
+    entity_id: role.id,
+    metadata: { name: role.name, key: role.key },
+  });
+
+  revalidatePath(`/org/${ctx.org.slug}/settings`);
+  revalidatePath(`/org/${ctx.org.slug}/members`);
+  return { success: `Role "${role.name}" deleted.` };
 }

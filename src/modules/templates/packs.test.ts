@@ -20,4 +20,16 @@ describe("ORG_TEMPLATE_PACKS", () => {
     expect(ngo?.statuses.find((s) => s.key === "field_work")?.lifecycle).toBe("in_progress");
     expect(student?.statuses.find((s) => s.key === "in_progress")?.lifecycle).toBe("in_progress");
   });
+
+  it("configures student_branch with org_manager, cross-chapter ExCom task.assign, and restricted member", () => {
+    const student = getTemplatePack("student_branch");
+    const manager = student?.roles.find((r) => r.key === "org_manager");
+    const excom = student?.roles.find((r) => r.key === "executive_committee");
+    const member = student?.roles.find((r) => r.key === "member");
+
+    expect(manager?.isAdmin).toBe(true);
+    expect(excom?.permissions.find((p) => p.key === "task.assign")?.scope).toBe("org");
+    expect(excom?.permissions.find((p) => p.key === "contribution.verify")?.scope).toBe("unit");
+    expect(member?.permissions.some((p) => p.key === "task.assign")).toBe(false);
+  });
 });

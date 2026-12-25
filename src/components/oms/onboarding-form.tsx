@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { ORG_TEMPLATE_PACKS, type OrgTemplatePack } from "@/modules/templates/packs";
 import { createOrganizationAction, type ActionResult } from "@/modules/organizations/actions";
 import { cn } from "@/lib/utils";
-import { AlertCircle, Check, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowRight, Check, CheckCircle2, Copy, Loader2 } from "lucide-react";
 
 const INITIAL_STATE: ActionResult = {};
 
@@ -23,6 +24,75 @@ export function OnboardingForm() {
   const [slugTouched, setSlugTouched] = useState(false);
   const [templateKey, setTemplateKey] = useState<OrgTemplatePack["key"]>("student_branch");
   const [brandColor, setBrandColor] = useState("#1d4ed8");
+  const [copiedPath, setCopiedPath] = useState<string | null>(null);
+
+  if (state.createdOrgSlug && state.inviteLinks) {
+    return (
+      <div className="space-y-4">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+          <p className="flex items-center gap-2 font-semibold">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {state.success}
+          </p>
+          {state.skippedSelfEmail ? (
+            <p className="mt-1 text-xs text-emerald-800">
+              Your own email was skipped because you already have Organization Manager access as the
+              creator.
+            </p>
+          ) : null}
+        </div>
+
+        <ul className="space-y-2.5">
+          {state.inviteLinks.map((item) => {
+            const fullUrl =
+              typeof window !== "undefined"
+                ? `${window.location.origin}${item.invitePath}`
+                : item.invitePath;
+            return (
+              <li
+                key={item.invitePath}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900">{item.email}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(fullUrl);
+                      setCopiedPath(item.invitePath);
+                    }}
+                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    <Copy className="h-3 w-3" aria-hidden="true" />
+                    {copiedPath === item.invitePath ? "Copied" : "Copy link"}
+                  </button>
+                </div>
+                <code className="mt-1.5 block select-all break-all rounded bg-white px-2.5 py-1.5 font-mono text-[11px] text-slate-800">
+                  {fullUrl}
+                </code>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <Link
+            href={`/org/${state.createdOrgSlug}/dashboard`}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            Open {state.createdOrgName ?? "workspace"}
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+          <Link
+            href={`/org/${state.createdOrgSlug}/members`}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Manage members &amp; managers
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form action={formAction} className="space-y-6">
@@ -146,6 +216,25 @@ export function OnboardingForm() {
             <span className="font-mono text-xs text-slate-700">{brandColor}</span>
           </div>
         </div>
+      </div>
+
+      <div>
+        <label htmlFor="manager-emails" className="block text-sm font-medium text-slate-700">
+          3. Initial Organization Manager email(s){" "}
+          <span className="font-normal text-slate-400">(optional)</span>
+        </label>
+        <p className="mt-0.5 text-xs text-slate-500">
+          Supports one or multiple comma-separated emails. Each receives a hashed, single-use
+          7-day invite link with full Organization Manager access (no temporary passwords). You can
+          also co-manage or transfer ownership later from Members.
+        </p>
+        <textarea
+          id="manager-emails"
+          name="managerEmails"
+          rows={2}
+          placeholder="chair@college.edu, co-manager@college.edu"
+          className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+        />
       </div>
 
       <button

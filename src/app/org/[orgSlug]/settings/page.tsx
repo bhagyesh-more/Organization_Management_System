@@ -6,9 +6,10 @@ import {
   AddContributionCategoryForm,
   AddWorkflowStatusForm,
 } from "@/components/oms/settings-config-client";
-import { CreateRoleForm } from "@/components/oms/role-matrix-client";
+import { CreateRoleForm, DeleteRoleButton } from "@/components/oms/role-matrix-client";
 import { toggleRolePermissionAction } from "@/modules/work/config-actions";
 import { PERMISSION_KEYS } from "@/modules/rbac/permissions";
+import { canDeleteRole } from "@/modules/organizations/governance";
 
 export default async function SettingsPage({
   params,
@@ -19,15 +20,25 @@ export default async function SettingsPage({
   const ctx = await loadOrgWorkspace(orgSlug);
   if (!ctx) notFound();
 
-  const [{ data: roles }, { data: rolePerms }, { data: audits }, { data: categories }] = await Promise.all([
+  const [
+    { data: roles },
+    { data: rolePerms },
+    { data: roleAssignments },
+    { data: audits },
+    { data: categories },
+  ] = await Promise.all([
     ctx.supabase
       .from("roles")
-      .select("id, key, name, is_admin")
+      .select("id, key, name, is_admin, is_system")
       .eq("org_id", ctx.org.id)
       .order("name", { ascending: true }),
     ctx.supabase
       .from("role_permissions")
       .select("role_id, permission_key, scope")
+      .eq("org_id", ctx.org.id),
+    ctx.supabase
+      .from("member_role_assignments")
+      .select("role_id")
       .eq("org_id", ctx.org.id),
     ctx.supabase
       .from("audit_logs")
@@ -42,9 +53,17 @@ export default async function SettingsPage({
       .order("sort_order", { ascending: true }),
   ]);
 
-  const grantSet = new Set(
-    (rolePerms ?? []).map((rp) => `${rp.role_id}:${rp.permission_key}`)
+  const grantMap = new Map<string, "org" | "unit">(
+    (rolePerms ?? []).map((rp) => [
+      `${rp.role_id}:${rp.permission_key}`,
+      rp.scope === "unit" ? "unit" : "org",
+    ])
   );
+  const assignmentCounts = new Map<string, number>();
+  for (const row of roleAssignments ?? []) {
+    assignmentCounts.set(row.role_id, (assignmentCounts.get(row.role_id) ?? 0) + 1);
+  }
+  const totalAdminRoles = (roles ?? []).filter((r) => r.is_admin).length;
   const editableRoles = (roles ?? []).filter((r) => !r.is_admin);
 
   return (
@@ -86,14 +105,40 @@ export default async function SettingsPage({
         <section className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="text-sm font-semibold text-slate-900">Configured Roles</h2>
           <ul className="mt-3 divide-y divide-slate-100 text-sm">
-            {(roles ?? []).map((role) => (
-              <li key={role.id} className="flex items-center justify-between py-2">
-                <span className="font-medium text-slate-900">{role.name}</span>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs text-slate-600">
-                  {role.is_admin ? "admin (all permissions)" : role.key}
-                </span>
-              </li>
-            ))}
+            {(roles ?? []).map((role) => {
+              const count = assignmentCounts.get(role.id) ?? 0;
+              const deleteCheck = canDeleteRole({
+                isSystem: role.is_system,
+                isAdmin: role.is_admin,
+                assignmentCount: count,
+                totalAdminRoles,
+              });
+              return (
+                <li key={role.id} className="flex items-center justify-between gap-2 py-2">
+                  <div>
+                    <p className="font-medium text-slate-900">{role.name}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {count} assignment{count === 1 ? "" : "s"}
+                      {role.is_system ? " · system" : " · custom"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs text-slate-600">
+                      {role.is_admin ? "admin (all)" : role.key}
+                    </span>
+                    {ctx.isAdmin ? (
+                      <DeleteRoleButton
+                        orgSlug={ctx.org.slug}
+                        roleId={role.id}
+                        roleName={role.name}
+                        disabled={!deleteCheck.allowed}
+                        disabledReason={deleteCheck.reason}
+                      />
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
           {ctx.isAdmin ? <CreateRoleForm orgSlug={ctx.org.slug} /> : null}
         </section>
@@ -103,7 +148,10 @@ export default async function SettingsPage({
         <section className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="text-sm font-semibold text-slate-900">Role Permission Matrix</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Click any cell to grant or revoke a permission (changes are logged in the audit trail).
+            Click any cell to cycle: <span className="font-medium text-slate-700">— (off)</span> →{" "}
+            <span className="font-medium text-emerald-700">Org (all chapters/teams)</span> →{" "}
+            <span className="font-medium text-blue-700">Unit (assigned chapter/team only)</span> →{" "}
+            off. Changes are logged in the audit trail.
           </p>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -122,28 +170,39 @@ export default async function SettingsPage({
                   <tr key={perm}>
                     <td className="py-1.5 pr-4 font-mono text-slate-700">{perm}</td>
                     {editableRoles.map((role) => {
-                      const granted = grantSet.has(`${role.id}:${perm}`);
+                      const currentScope = grantMap.get(`${role.id}:${perm}`);
+                      const nextEnabled = currentScope === "unit" ? "false" : "true";
+                      const nextScope = currentScope === "org" ? "unit" : "org";
                       return (
                         <td key={role.id} className="px-2 py-1.5 text-center">
                           <form action={toggleRolePermissionAction}>
                             <input type="hidden" name="orgSlug" value={ctx.org.slug} />
                             <input type="hidden" name="roleId" value={role.id} />
                             <input type="hidden" name="permissionKey" value={perm} />
-                            <input
-                              type="hidden"
-                              name="nextEnabled"
-                              value={granted ? "false" : "true"}
-                            />
-                            <input type="hidden" name="scope" value="org" />
+                            <input type="hidden" name="nextEnabled" value={nextEnabled} />
+                            <input type="hidden" name="scope" value={nextScope} />
                             <button
                               type="submit"
-                              className={`rounded-md border px-2 py-0.5 text-[11px] font-medium transition ${
-                                granted
+                              title={
+                                currentScope === "org"
+                                  ? "Granted org-wide (click to limit to assigned unit)"
+                                  : currentScope === "unit"
+                                    ? "Granted unit-only (click to revoke)"
+                                    : "Off (click to grant org-wide)"
+                              }
+                              className={`min-w-12 rounded-md border px-2 py-0.5 text-[11px] font-medium transition ${
+                                currentScope === "org"
                                   ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                                  : "border-slate-200 bg-white text-slate-400 hover:bg-slate-50"
+                                  : currentScope === "unit"
+                                    ? "border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100"
+                                    : "border-slate-200 bg-white text-slate-400 hover:bg-slate-50"
                               }`}
                             >
-                              {granted ? "✓" : "—"}
+                              {currentScope === "org"
+                                ? "Org"
+                                : currentScope === "unit"
+                                  ? "Unit"
+                                  : "—"}
                             </button>
                           </form>
                         </td>
