@@ -14,6 +14,7 @@ const createUnitSchema = z.object({
   orgSlug: z.string().min(1),
   name: z.string().trim().min(2).max(100),
   unitType: z.string().trim().min(2).max(40).default("team"),
+  parentUnitId: z.string().uuid().optional().or(z.literal("")),
   description: z.string().trim().max(300).optional(),
 });
 
@@ -61,6 +62,7 @@ export async function createUnitAction(
     orgSlug: formData.get("orgSlug"),
     name: formData.get("name"),
     unitType: formData.get("unitType") || "team",
+    parentUnitId: formData.get("parentUnitId") || "",
     description: formData.get("description") || undefined,
   });
   if (!parsed.success) {
@@ -70,9 +72,15 @@ export async function createUnitAction(
   const ctx = await loadOrgWorkspace(parsed.data.orgSlug);
   if (!ctx) return { error: "Workspace not found or unauthorized." };
 
+  const parentUnitId = parsed.data.parentUnitId || null;
+  if (parentUnitId && !ctx.units.some((u) => u.id === parentUnitId)) {
+    return { error: "Selected parent group does not belong to this workspace." };
+  }
+
   const slug = toSlug(parsed.data.name) || `unit-${Date.now()}`;
   const { error } = await ctx.supabase.from("org_units").insert({
     org_id: ctx.org.id,
+    parent_unit_id: parentUnitId,
     name: parsed.data.name,
     slug,
     unit_type: parsed.data.unitType,
@@ -86,7 +94,11 @@ export async function createUnitAction(
     actor_user_id: ctx.user.id,
     action: "unit.created",
     entity_type: "org_unit",
-    metadata: { name: parsed.data.name, unit_type: parsed.data.unitType },
+    metadata: {
+      name: parsed.data.name,
+      unit_type: parsed.data.unitType,
+      parent_unit_id: parentUnitId,
+    },
   });
 
   revalidatePath(`/org/${ctx.org.slug}/units`);
