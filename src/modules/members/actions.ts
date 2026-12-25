@@ -6,11 +6,17 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { loadOrgWorkspace, requireAuthenticatedUser } from "@/modules/organizations/context";
 import { canRemoveAdminAssignment } from "@/modules/organizations/governance";
+import {
+  buildAppBaseUrl,
+  sendInvitationEmail,
+  type InviteDeliveryStatus,
+} from "@/lib/email/resend";
 
 export interface MemberActionState {
   error?: string;
   success?: string;
   invitePath?: string;
+  deliveryStatus?: InviteDeliveryStatus;
 }
 
 const createInviteSchema = z.object({
@@ -73,38 +79,234 @@ export async function createInvitationAction(
   const ctx = await loadOrgWorkspace(parsed.data.orgSlug);
   if (!ctx) return { error: "Workspace not found or unauthorized." };
 
+  const { data: canInvite } = await ctx.supabase.rpc("has_org_permission", {
+    target_org_id: ctx.org.id,
+    perm_key: "member.invite",
+  });
+  if (!canInvite) return { error: "You do not have permission to invite members." };
+
+  const email = parsed.data.email.toLowerCase();
+
+  // Check if email already belongs to an active member of this organization.
+  const { data: existingProfile } = await ctx.supabase
+    .from("profiles")
+    .select("id")
+    .ilike("email", email)
+    .maybeSingle();
+
+  if (existingProfile) {
+    const { data: existingMembership } = await ctx.supabase
+      .from("org_memberships")
+      .select("id, status")
+      .eq("org_id", ctx.org.id)
+      .eq("user_id", existingProfile.id)
+      .maybeSingle();
+
+    if (existingMembership?.status === "active") {
+      return {
+        error: `${email} is already an active member. Use "Assign role to existing member" below instead.`,
+      };
+    }
+  }
+
+  // Check if there is already an active pending invite for this email.
+  const { data: existingInvite } = await ctx.supabase
+    .from("org_invitations")
+    .select("id")
+    .eq("org_id", ctx.org.id)
+    .ilike("email", email)
+    .is("accepted_at", null)
+    .is("revoked_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle();
+
+  if (existingInvite) {
+    return {
+      error: `A pending invitation already exists for ${email}. Use "Resend" in Pending Invitations to send a fresh link.`,
+    };
+  }
+
+  const { data: role } = await ctx.supabase
+    .from("roles")
+    .select("id, name")
+    .eq("org_id", ctx.org.id)
+    .eq("id", parsed.data.roleId)
+    .maybeSingle();
+
+  if (!role) return { error: "Selected role not found." };
+
+  const unitId = parsed.data.unitId || null;
+  const unitName = unitId ? (ctx.units.find((u) => u.id === unitId)?.name ?? null) : null;
+
   const rawToken = crypto.randomBytes(24).toString("base64url");
   const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  const invitePath = `/invite/${rawToken}`;
 
-  const { error } = await ctx.supabase.from("org_invitations").insert({
-    org_id: ctx.org.id,
-    email: parsed.data.email.toLowerCase(),
-    role_id: parsed.data.roleId,
-    unit_id: parsed.data.unitId || null,
-    token_hash: tokenHash,
-    invited_by: ctx.user.id,
-    expires_at: expiresAt,
+  const { data: insertedInvite, error } = await ctx.supabase
+    .from("org_invitations")
+    .insert({
+      org_id: ctx.org.id,
+      email,
+      role_id: role.id,
+      unit_id: unitId,
+      token_hash: tokenHash,
+      invited_by: ctx.user.id,
+      expires_at: expiresAt,
+      delivery_status: "pending_manual",
+    })
+    .select("id")
+    .single();
+
+  if (error || !insertedInvite) {
+    return { error: error?.message ?? "Could not create invitation." };
+  }
+
+  const inviterName =
+    (ctx.user.user_metadata?.full_name as string | undefined) || ctx.user.email || null;
+  const emailResult = await sendInvitationEmail({
+    to: email,
+    orgName: ctx.org.name,
+    roleName: role.name,
+    unitName,
+    inviterName,
+    inviteUrl: `${buildAppBaseUrl()}${invitePath}`,
+    expiresAtIso: expiresAt,
   });
 
-  if (error) return { error: error.message };
+  await ctx.supabase
+    .from("org_invitations")
+    .update({
+      delivery_status: emailResult.status,
+      last_sent_at: emailResult.status === "sent" ? new Date().toISOString() : null,
+    })
+    .eq("org_id", ctx.org.id)
+    .eq("id", insertedInvite.id);
 
   await ctx.supabase.from("audit_logs").insert({
     org_id: ctx.org.id,
     actor_user_id: ctx.user.id,
     action: "member.invited",
     entity_type: "org_invitation",
+    entity_id: insertedInvite.id,
     metadata: {
-      email: parsed.data.email.toLowerCase(),
-      role_id: parsed.data.roleId,
-      unit_id: parsed.data.unitId || null,
+      email,
+      role_id: role.id,
+      unit_id: unitId,
+      delivery_status: emailResult.status,
     },
   });
 
   revalidatePath(`/org/${ctx.org.slug}/members`);
+
+  if (emailResult.status === "sent") {
+    return {
+      success: `Invitation email sent to ${email} (valid for 7 days). Backup link:`,
+      invitePath,
+      deliveryStatus: "sent",
+    };
+  }
+
+  if (emailResult.status === "failed") {
+    return {
+      success: `Invite created, but email failed (${emailResult.error ?? "unknown error"}). Share this single-use link manually:`,
+      invitePath,
+      deliveryStatus: "failed",
+    };
+  }
+
   return {
-    success: "Invitation created (valid for 7 days). Share this single-use link:",
-    invitePath: `/invite/${rawToken}`,
+    success:
+      "Invite created (Resend email key not configured yet). Share this single-use link manually:",
+    invitePath,
+    deliveryStatus: "pending_manual",
+  };
+}
+
+export async function resendInvitationAction(
+  _prev: MemberActionState,
+  formData: FormData
+): Promise<MemberActionState> {
+  const orgSlug = String(formData.get("orgSlug") ?? "");
+  const invitationId = String(formData.get("invitationId") ?? "");
+  if (!orgSlug || !invitationId) {
+    return { error: "Missing invitation identifier." };
+  }
+
+  const ctx = await loadOrgWorkspace(orgSlug);
+  if (!ctx) return { error: "Workspace not found or unauthorized." };
+
+  const { data: canInvite } = await ctx.supabase.rpc("has_org_permission", {
+    target_org_id: ctx.org.id,
+    perm_key: "member.invite",
+  });
+  if (!canInvite) return { error: "You do not have permission to resend invitations." };
+
+  const { data: existing } = await ctx.supabase
+    .from("org_invitations")
+    .select("id, email, role_id, unit_id, roles(name)")
+    .eq("org_id", ctx.org.id)
+    .eq("id", invitationId)
+    .is("accepted_at", null)
+    .is("revoked_at", null)
+    .maybeSingle();
+
+  if (!existing) {
+    return { error: "Pending invitation not found." };
+  }
+
+  const rawToken = crypto.randomBytes(24).toString("base64url");
+  const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  const invitePath = `/invite/${rawToken}`;
+
+  const roleName = (existing.roles as { name?: string } | null)?.name ?? "Member";
+  const unitName = existing.unit_id
+    ? (ctx.units.find((u) => u.id === existing.unit_id)?.name ?? null)
+    : null;
+  const inviterName =
+    (ctx.user.user_metadata?.full_name as string | undefined) || ctx.user.email || null;
+
+  const emailResult = await sendInvitationEmail({
+    to: existing.email,
+    orgName: ctx.org.name,
+    roleName,
+    unitName,
+    inviterName,
+    inviteUrl: `${buildAppBaseUrl()}${invitePath}`,
+    expiresAtIso: expiresAt,
+  });
+
+  const { error } = await ctx.supabase
+    .from("org_invitations")
+    .update({
+      token_hash: tokenHash,
+      expires_at: expiresAt,
+      delivery_status: emailResult.status,
+      last_sent_at: emailResult.status === "sent" ? new Date().toISOString() : null,
+    })
+    .eq("org_id", ctx.org.id)
+    .eq("id", existing.id);
+
+  if (error) return { error: error.message };
+
+  await ctx.supabase.from("audit_logs").insert({
+    org_id: ctx.org.id,
+    actor_user_id: ctx.user.id,
+    action: "member.invitation_resent",
+    entity_type: "org_invitation",
+    entity_id: existing.id,
+    metadata: { email: existing.email, delivery_status: emailResult.status },
+  });
+
+  revalidatePath(`/org/${ctx.org.slug}/members`);
+  return {
+    success:
+      emailResult.status === "sent"
+        ? `Resent fresh invitation to ${existing.email} (old link invalidated).`
+        : "Fresh link generated (old link invalidated). Share manually:",
+    invitePath,
+    deliveryStatus: emailResult.status,
   };
 }
 
