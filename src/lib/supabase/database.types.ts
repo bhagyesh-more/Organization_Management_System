@@ -1058,10 +1058,12 @@ export type Database = {
         Row: {
           accepted_at: string | null
           created_at: string
+          delivery_status: string
           email: string
           expires_at: string
           id: string
           invited_by: string | null
+          last_sent_at: string | null
           org_id: string
           revoked_at: string | null
           role_id: string
@@ -1072,10 +1074,12 @@ export type Database = {
         Insert: {
           accepted_at?: string | null
           created_at?: string
+          delivery_status?: string
           email: string
           expires_at: string
           id?: string
           invited_by?: string | null
+          last_sent_at?: string | null
           org_id: string
           revoked_at?: string | null
           role_id: string
@@ -1085,10 +1089,12 @@ export type Database = {
         Update: {
           accepted_at?: string | null
           created_at?: string
+          delivery_status?: string
           email?: string
           expires_at?: string
           id?: string
           invited_by?: string | null
+          last_sent_at?: string | null
           org_id?: string
           revoked_at?: string | null
           role_id?: string
@@ -2096,6 +2102,19 @@ export type Database = {
           slug: string
           template_key: string
           title: string
+        }[]
+      }
+      get_org_invitation_preview: {
+        Args: { p_token_hash: string }
+        Returns: {
+          brand_color: string
+          expires_at: string
+          invited_email: string
+          org_name: string
+          org_slug: string
+          role_name: string
+          status: string
+          unit_name: string
         }[]
       }
       get_published_public_items: {

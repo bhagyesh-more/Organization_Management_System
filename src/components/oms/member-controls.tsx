@@ -6,6 +6,7 @@ import {
   assignMemberRoleAction,
   createInvitationAction,
   removeMemberRoleAction,
+  resendInvitationAction,
   revokeInvitationAction,
   transferOrgManagerAction,
   updateMyAvailabilityAction,
@@ -32,7 +33,8 @@ export function InviteMemberForm({
     <section className="rounded-xl border border-slate-200 bg-white p-5">
       <h2 className="text-sm font-semibold text-slate-900">Invite a member</h2>
       <p className="mt-0.5 text-xs text-slate-500">
-        Generates a hashed single-use invite link valid for 7 days (plaintext token is shown once).
+        Emails a single-use 7-day invitation via Resend (with a copy-paste backup link). Recipients
+        must sign in or create an account using the exact invited email address.
       </p>
       {state.error ? (
         <p className="mt-2 flex items-center gap-1.5 text-sm text-red-700" role="alert">
@@ -293,6 +295,46 @@ export function TransferManagerForm({
         </button>
       </form>
     </section>
+  );
+}
+
+export function ResendInviteButton({
+  orgSlug,
+  invitationId,
+  email,
+}: {
+  orgSlug: string;
+  invitationId: string;
+  email: string;
+}) {
+  const [state, action, pending] = useActionState(resendInvitationAction, EMPTY);
+
+  return (
+    <div className="inline-flex flex-col items-end gap-1">
+      <form action={action} className="inline-flex items-center gap-2">
+        <input type="hidden" name="orgSlug" value={orgSlug} />
+        <input type="hidden" name="invitationId" value={invitationId} />
+        <button
+          type="submit"
+          disabled={pending}
+          aria-label={`Resend invitation for ${email}`}
+          className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+        >
+          {pending ? "Sending..." : "Resend"}
+        </button>
+      </form>
+      {state.error ? <span className="text-[11px] text-red-700">{state.error}</span> : null}
+      {state.success ? (
+        <span className="max-w-64 text-right text-[11px] text-emerald-700">{state.success}</span>
+      ) : null}
+      {state.invitePath && state.deliveryStatus !== "sent" ? (
+        <code className="max-w-64 select-all truncate rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-700">
+          {typeof window !== "undefined"
+            ? `${window.location.origin}${state.invitePath}`
+            : state.invitePath}
+        </code>
+      ) : null}
+    </div>
   );
 }
 

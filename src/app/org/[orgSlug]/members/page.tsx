@@ -5,6 +5,7 @@ import {
   AssignRoleForm,
   InviteMemberForm,
   RemoveRoleButton,
+  ResendInviteButton,
   RevokeInviteButton,
   TransferManagerForm,
 } from "@/components/oms/member-controls";
@@ -69,7 +70,7 @@ export default async function MembersPage({
     canInvite
       ? ctx.supabase
           .from("org_invitations")
-          .select("id, email, role_id, unit_id, expires_at")
+          .select("id, email, role_id, unit_id, expires_at, delivery_status, last_sent_at")
           .eq("org_id", ctx.org.id)
           .is("accepted_at", null)
           .is("revoked_at", null)
@@ -81,6 +82,8 @@ export default async function MembersPage({
             role_id: string;
             unit_id: string | null;
             expires_at: string;
+            delivery_status: string;
+            last_sent_at: string | null;
           }>,
         }),
   ]);
@@ -251,14 +254,16 @@ export default async function MembersPage({
                   <th className="py-2 pr-3 font-medium">Email</th>
                   <th className="py-2 pr-3 font-medium">Role</th>
                   <th className="py-2 pr-3 font-medium">Scope</th>
+                  <th className="py-2 pr-3 font-medium">Status</th>
                   <th className="py-2 pr-3 font-medium">Expires</th>
-                  <th className="py-2 text-right font-medium">Action</th>
+                  <th className="py-2 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {(pendingInvites ?? []).map((inv) => {
                   const role = roleMap.get(inv.role_id);
                   const unit = inv.unit_id ? unitMap.get(inv.unit_id) : null;
+                  const isExpired = new Date(inv.expires_at).getTime() <= Date.now();
                   return (
                     <tr key={inv.id}>
                       <td className="py-2 pr-3 font-medium text-slate-900">{inv.email}</td>
@@ -266,13 +271,41 @@ export default async function MembersPage({
                       <td className="py-2 pr-3 text-slate-600">
                         {unit?.name ?? "All / Org-wide"}
                       </td>
+                      <td className="py-2 pr-3">
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                            isExpired
+                              ? "bg-red-50 text-red-700"
+                              : inv.delivery_status === "sent"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : inv.delivery_status === "failed"
+                                  ? "bg-red-50 text-red-700"
+                                  : "bg-amber-50 text-amber-800"
+                          }`}
+                        >
+                          {isExpired
+                            ? "Expired"
+                            : inv.delivery_status === "sent"
+                              ? "Email sent"
+                              : inv.delivery_status === "failed"
+                                ? "Email failed"
+                                : "Manual share"}
+                        </span>
+                      </td>
                       <td className="py-2 pr-3 text-slate-500">{inv.expires_at.slice(0, 10)}</td>
                       <td className="py-2 text-right">
-                        <RevokeInviteButton
-                          orgSlug={ctx.org.slug}
-                          invitationId={inv.id}
-                          email={inv.email}
-                        />
+                        <div className="inline-flex items-start justify-end gap-2">
+                          <ResendInviteButton
+                            orgSlug={ctx.org.slug}
+                            invitationId={inv.id}
+                            email={inv.email}
+                          />
+                          <RevokeInviteButton
+                            orgSlug={ctx.org.slug}
+                            invitationId={inv.id}
+                            email={inv.email}
+                          />
+                        </div>
                       </td>
                     </tr>
                   );

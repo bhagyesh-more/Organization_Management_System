@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/database.types";
+import { buildAppBaseUrl, sendInvitationEmail, type InviteDeliveryStatus } from "@/lib/email/resend";
 import { getTemplatePack } from "@/modules/templates/packs";
 import { canCreateOrganization, parseEmailList } from "@/modules/organizations/governance";
 
@@ -33,7 +34,12 @@ export interface ActionResult {
   success?: string;
   createdOrgSlug?: string;
   createdOrgName?: string;
-  inviteLinks?: Array<{ email: string; invitePath: string }>;
+  inviteLinks?: Array<{
+    email: string;
+    invitePath: string;
+    deliveryStatus: InviteDeliveryStatus;
+    deliveryError?: string;
+  }>;
   skippedSelfEmail?: boolean;
 }
 
@@ -109,57 +115,105 @@ export async function createOrganizationAction(
   if (emailsToInvite.length > 0) {
     const { data: adminRole } = await supabase
       .from("roles")
-      .select("id")
+      .select("id, name")
       .eq("org_id", orgId)
       .eq("is_admin", true)
       .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle();
 
-    const inviteLinks: Array<{ email: string; invitePath: string }> = [];
+    const inviteLinks: Array<{
+      email: string;
+      invitePath: string;
+      deliveryStatus: InviteDeliveryStatus;
+      deliveryError?: string;
+    }> = [];
     const inviteErrors: string[] = [];
 
     if (adminRole) {
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      const baseUrl = buildAppBaseUrl();
+      const inviterName =
+        (user.user_metadata?.full_name as string | undefined) || user.email || null;
+
       for (const email of emailsToInvite) {
         const rawToken = crypto.randomBytes(24).toString("base64url");
         const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+        const invitePath = `/invite/${rawToken}`;
 
-        const { error: inviteErr } = await supabase.from("org_invitations").insert({
-          org_id: orgId,
-          email,
-          role_id: adminRole.id,
-          unit_id: null,
-          token_hash: tokenHash,
-          invited_by: user.id,
-          expires_at: expiresAt,
-        });
+        const { data: insertedInvite, error: inviteErr } = await supabase
+          .from("org_invitations")
+          .insert({
+            org_id: orgId,
+            email,
+            role_id: adminRole.id,
+            unit_id: null,
+            token_hash: tokenHash,
+            invited_by: user.id,
+            expires_at: expiresAt,
+            delivery_status: "pending_manual",
+          })
+          .select("id")
+          .single();
 
-        if (inviteErr) {
-          inviteErrors.push(`${email}: ${inviteErr.message}`);
+        if (inviteErr || !insertedInvite) {
+          inviteErrors.push(`${email}: ${inviteErr?.message ?? "Failed to create invite"}`);
           continue;
         }
+
+        const emailResult = await sendInvitationEmail({
+          to: email,
+          orgName: parsed.data.name,
+          roleName: adminRole.name,
+          unitName: null,
+          inviterName,
+          inviteUrl: `${baseUrl}${invitePath}`,
+          expiresAtIso: expiresAt,
+        });
+
+        await supabase
+          .from("org_invitations")
+          .update({
+            delivery_status: emailResult.status,
+            last_sent_at: emailResult.status === "sent" ? new Date().toISOString() : null,
+          })
+          .eq("org_id", orgId)
+          .eq("id", insertedInvite.id);
 
         await supabase.from("audit_logs").insert({
           org_id: orgId,
           actor_user_id: user.id,
           action: "member.invited",
           entity_type: "org_invitation",
-          metadata: { email, role: "org_manager", source: "onboarding" },
+          entity_id: insertedInvite.id,
+          metadata: {
+            email,
+            role: "org_manager",
+            source: "onboarding",
+            delivery_status: emailResult.status,
+          },
         });
 
-        inviteLinks.push({ email, invitePath: `/invite/${rawToken}` });
+        inviteLinks.push({
+          email,
+          invitePath,
+          deliveryStatus: emailResult.status,
+          deliveryError: emailResult.error,
+        });
       }
     }
 
     revalidatePath("/onboarding");
     revalidatePath(`/org/${parsed.data.slug}/members`);
 
+    const sentCount = inviteLinks.filter((i) => i.deliveryStatus === "sent").length;
     return {
       success:
         inviteErrors.length > 0
           ? `Workspace created, but some invites failed: ${inviteErrors.join("; ")}`
-          : `Workspace "${parsed.data.name}" created. Share these single-use Organization Manager invite links (valid for 7 days):`,
+          : sentCount === inviteLinks.length && inviteLinks.length > 0
+            ? `Workspace "${parsed.data.name}" created and invitation email(s) sent.`
+            : `Workspace "${parsed.data.name}" created. Share any unsent single-use Organization Manager invite links below (valid for 7 days):`,
       createdOrgSlug: parsed.data.slug,
       createdOrgName: parsed.data.name,
       inviteLinks,
@@ -175,4 +229,12 @@ export async function signOutAction() {
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut();
   redirect("/login");
+}
+
+export async function signOutToRedirectAction(formData: FormData) {
+  const raw = String(formData.get("redirectTo") ?? "/login");
+  const safeTarget = raw.startsWith("/") && !raw.startsWith("//") ? raw : "/login";
+  const supabase = await createSupabaseServerClient();
+  await supabase.auth.signOut();
+  redirect(safeTarget);
 }

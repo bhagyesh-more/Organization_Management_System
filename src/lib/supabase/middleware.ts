@@ -1,10 +1,26 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PROTECTED_PREFIXES = ["/onboarding", "/org/"];
+const PROTECTED_PREFIXES = ["/onboarding", "/org/", "/transcript"];
+const PUBLIC_API_PREFIXES = ["/api/health", "/api/public/"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
+
+  const pathname = request.nextUrl.pathname;
+  if (PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+    return response;
+  }
+
+  const isProtected = PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-") && cookie.name.includes("auth-token"));
+
+  // Skip remote auth verification on public pages when the visitor has no Supabase session cookie.
+  if (!isProtected && !hasAuthCookie) {
+    return response;
+  }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -31,9 +47,6 @@ export async function updateSession(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-
-  const pathname = request.nextUrl.pathname;
-  const isProtected = PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 
   if (!user && isProtected) {
     const loginUrl = request.nextUrl.clone();

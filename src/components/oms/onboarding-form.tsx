@@ -53,8 +53,25 @@ export function OnboardingForm() {
                 key={item.invitePath}
                 className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-900">{item.email}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-slate-900">{item.email}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                        item.deliveryStatus === "sent"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : item.deliveryStatus === "failed"
+                            ? "bg-red-100 text-red-800"
+                            : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {item.deliveryStatus === "sent"
+                        ? "Email sent"
+                        : item.deliveryStatus === "failed"
+                          ? "Email failed — share link"
+                          : "Share link manually"}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
@@ -67,6 +84,9 @@ export function OnboardingForm() {
                     {copiedPath === item.invitePath ? "Copied" : "Copy link"}
                   </button>
                 </div>
+                {item.deliveryError ? (
+                  <p className="mt-1 text-[11px] text-red-700">{item.deliveryError}</p>
+                ) : null}
                 <code className="mt-1.5 block select-all break-all rounded bg-white px-2.5 py-1.5 font-mono text-[11px] text-slate-800">
                   {fullUrl}
                 </code>
