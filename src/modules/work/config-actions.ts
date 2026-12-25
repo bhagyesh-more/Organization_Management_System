@@ -1,0 +1,197 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { loadOrgWorkspace } from "@/modules/organizations/context";
+
+export interface ConfigActionState {
+  error?: string;
+  success?: string;
+}
+
+const addStatusSchema = z.object({
+  orgSlug: z.string().min(1),
+  label: z.string().trim().min(1).max(60),
+  lifecycle: z.enum([
+    "backlog",
+    "assigned",
+    "accepted",
+    "in_progress",
+    "blocked",
+    "under_review",
+    "revision_required",
+    "completed",
+    "cancelled",
+  ]),
+  colorHex: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#2563eb"),
+  requiresReason: z.boolean().default(false),
+  requiresEvidence: z.boolean().default(false),
+});
+
+const addCategorySchema = z.object({
+  orgSlug: z.string().min(1),
+  name: z.string().trim().min(2).max(80),
+  requiresEvidence: z.boolean().default(true),
+});
+
+function toKey(label: string): string {
+  return (
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .replace(/^[0-9]+/, "s")
+      .slice(0, 44) || `custom_${Date.now().toString(36)}`
+  );
+}
+
+export async function addWorkflowStatusAction(
+  _prev: ConfigActionState,
+  formData: FormData
+): Promise<ConfigActionState> {
+  const parsed = addStatusSchema.safeParse({
+    orgSlug: formData.get("orgSlug"),
+    label: formData.get("label"),
+    lifecycle: formData.get("lifecycle"),
+    colorHex: formData.get("colorHex") || "#2563eb",
+    requiresReason: formData.get("requiresReason") === "on",
+    requiresEvidence: formData.get("requiresEvidence") === "on",
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid workflow status." };
+  }
+
+  const ctx = await loadOrgWorkspace(parsed.data.orgSlug);
+  if (!ctx) return { error: "Workspace not found or unauthorized." };
+
+  const key = `${toKey(parsed.data.label)}_${Date.now().toString(36).slice(-3)}`;
+  const { error } = await ctx.supabase.from("workflow_statuses").insert({
+    org_id: ctx.org.id,
+    key,
+    label: parsed.data.label,
+    lifecycle: parsed.data.lifecycle,
+    color_hex: parsed.data.colorHex,
+    sort_order: ctx.statuses.length,
+    requires_reason: parsed.data.requiresReason,
+    requires_evidence: parsed.data.requiresEvidence,
+    is_terminal: parsed.data.lifecycle === "completed" || parsed.data.lifecycle === "cancelled",
+  });
+
+  if (error) return { error: error.message };
+
+  revalidatePath(`/org/${ctx.org.slug}/settings`);
+  revalidatePath(`/org/${ctx.org.slug}/tasks`);
+  return { success: `Status "${parsed.data.label}" added.` };
+}
+
+export async function addContributionCategoryAction(
+  _prev: ConfigActionState,
+  formData: FormData
+): Promise<ConfigActionState> {
+  const parsed = addCategorySchema.safeParse({
+    orgSlug: formData.get("orgSlug"),
+    name: formData.get("name"),
+    requiresEvidence: formData.get("requiresEvidence") === "on",
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid category." };
+  }
+
+  const ctx = await loadOrgWorkspace(parsed.data.orgSlug);
+  if (!ctx) return { error: "Workspace not found or unauthorized." };
+
+  const key = `${toKey(parsed.data.name)}_${Date.now().toString(36).slice(-3)}`;
+  const { error } = await ctx.supabase.from("contribution_categories").insert({
+    org_id: ctx.org.id,
+    key,
+    name: parsed.data.name,
+    requires_evidence: parsed.data.requiresEvidence,
+  });
+
+  if (error) return { error: error.message };
+
+  revalidatePath(`/org/${ctx.org.slug}/settings`);
+  revalidatePath(`/org/${ctx.org.slug}/contributions`);
+  return { success: `Category "${parsed.data.name}" added.` };
+}
+
+export async function createRoleAction(
+  _prev: ConfigActionState,
+  formData: FormData
+): Promise<ConfigActionState> {
+  const orgSlug = String(formData.get("orgSlug") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  const description = String(formData.get("description") ?? "").trim() || null;
+
+  if (!orgSlug || name.length < 2 || name.length > 80) {
+    return { error: "Role name must be between 2 and 80 characters." };
+  }
+
+  const ctx = await loadOrgWorkspace(orgSlug);
+  if (!ctx) return { error: "Workspace not found or unauthorized." };
+
+  const key = `${toKey(name)}_${Date.now().toString(36).slice(-3)}`;
+  const { error } = await ctx.supabase.from("roles").insert({
+    org_id: ctx.org.id,
+    key,
+    name,
+    description,
+    is_system: false,
+    is_admin: false,
+  });
+
+  if (error) return { error: error.message };
+
+  await ctx.supabase.from("audit_logs").insert({
+    org_id: ctx.org.id,
+    actor_user_id: ctx.user.id,
+    action: "role.created",
+    entity_type: "role",
+    metadata: { name, key },
+  });
+
+  revalidatePath(`/org/${ctx.org.slug}/settings`);
+  revalidatePath(`/org/${ctx.org.slug}/members`);
+  return { success: `Role "${name}" created.` };
+}
+
+export async function toggleRolePermissionAction(formData: FormData) {
+  const orgSlug = String(formData.get("orgSlug") ?? "");
+  const roleId = String(formData.get("roleId") ?? "");
+  const permissionKey = String(formData.get("permissionKey") ?? "");
+  const enabled = formData.get("nextEnabled") === "true";
+  const scope = formData.get("scope") === "unit" ? "unit" : "org";
+
+  if (!orgSlug || !roleId || !permissionKey) return;
+
+  const ctx = await loadOrgWorkspace(orgSlug);
+  if (!ctx) return;
+
+  if (enabled) {
+    await ctx.supabase.from("role_permissions").upsert({
+      org_id: ctx.org.id,
+      role_id: roleId,
+      permission_key: permissionKey,
+      scope,
+    });
+  } else {
+    await ctx.supabase
+      .from("role_permissions")
+      .delete()
+      .eq("org_id", ctx.org.id)
+      .eq("role_id", roleId)
+      .eq("permission_key", permissionKey);
+  }
+
+  await ctx.supabase.from("audit_logs").insert({
+    org_id: ctx.org.id,
+    actor_user_id: ctx.user.id,
+    action: enabled ? "role.permission_granted" : "role.permission_revoked",
+    entity_type: "role_permission",
+    metadata: { role_id: roleId, permission_key: permissionKey, scope },
+  });
+
+  revalidatePath(`/org/${ctx.org.slug}/settings`);
+}
