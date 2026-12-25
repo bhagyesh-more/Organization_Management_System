@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOutAction } from "@/modules/organizations/actions";
@@ -20,11 +21,13 @@ import {
   LayoutDashboard,
   LogOut,
   Megaphone,
+  Menu,
   Plus,
   Settings,
   Sparkles,
   UserCheck,
   Users,
+  X,
 } from "lucide-react";
 
 interface WorkspaceShellProps {
@@ -44,7 +47,21 @@ export function WorkspaceShell({
 }: WorkspaceShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const base = `/org/${org.slug}`;
+
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setDrawerOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
 
   const navItems = [
     { href: `${base}/dashboard`, label: "Dashboard", icon: LayoutDashboard },
@@ -65,28 +82,50 @@ export function WorkspaceShell({
     { href: `${base}/settings`, label: "Settings", icon: Settings },
   ];
 
-  return (
-    <div className="flex min-h-screen flex-col bg-slate-50 lg:flex-row">
-      <aside className="flex w-full flex-col border-b border-slate-200 bg-white lg:w-64 lg:shrink-0 lg:border-b-0 lg:border-r">
+  const mobileTabs = [
+    { href: `${base}/dashboard`, label: "Home", icon: LayoutDashboard },
+    { href: `${base}/my-work`, label: "My Work", icon: UserCheck },
+    { href: `${base}/tasks`, label: "Tasks", icon: CheckSquare },
+    { href: `${base}/members`, label: terminology.memberPlural, icon: Users },
+  ];
+
+  function renderSidebarContent(onNavigate?: () => void) {
+    return (
+      <>
         <div className="border-b border-slate-200 p-4">
-          <div className="flex items-center gap-2.5">
-            <span
-              className="h-8 w-8 shrink-0 rounded-lg"
-              style={{ backgroundColor: org.brand_color }}
-              aria-hidden="true"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-slate-900">{org.name}</p>
-              <p className="truncate text-xs text-slate-500">/{org.slug}</p>
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <span
+                className="h-8 w-8 shrink-0 rounded-lg"
+                style={{ backgroundColor: org.brand_color }}
+                aria-hidden="true"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-slate-900">{org.name}</p>
+                <p className="truncate text-xs text-slate-500">/{org.slug}</p>
+              </div>
             </div>
+            {onNavigate ? (
+              <button
+                type="button"
+                onClick={onNavigate}
+                aria-label="Close navigation menu"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 lg:hidden"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
 
           <div className="mt-3 flex items-center gap-2">
             <select
               aria-label="Switch organization"
               value={org.slug}
-              onChange={(e) => router.push(`/org/${e.target.value}/dashboard`)}
-              className="block w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-blue-600"
+              onChange={(e) => {
+                onNavigate?.();
+                router.push(`/org/${e.target.value}/dashboard`);
+              }}
+              className="block w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-700 outline-none focus:border-blue-600"
             >
               {myOrgs.map((item) => (
                 <option key={item.org_id} value={item.slug}>
@@ -96,15 +135,16 @@ export function WorkspaceShell({
             </select>
             <Link
               href="/onboarding"
+              onClick={onNavigate}
               title="Create or manage workspaces"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
         </div>
 
-        <nav className="flex flex-1 flex-wrap gap-1 p-3 lg:flex-col" aria-label="Workspace">
+        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-3" aria-label="Workspace">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -112,15 +152,16 @@ export function WorkspaceShell({
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={onNavigate}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition",
+                  "flex min-h-[42px] items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition lg:min-h-0",
                   active
                     ? "bg-blue-50 text-blue-800"
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {item.label}
+                <span className="truncate">{item.label}</span>
               </Link>
             );
           })}
@@ -131,16 +172,102 @@ export function WorkspaceShell({
           <form action={signOutAction} className="mt-2">
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
+              className="inline-flex items-center gap-1.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               Sign out
             </button>
           </form>
         </div>
+      </>
+    );
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-slate-50 lg:flex-row">
+      {/* Mobile sticky top bar */}
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur lg:hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open navigation menu"
+            aria-expanded={drawerOpen}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <span
+            className="h-7 w-7 shrink-0 rounded-md"
+            style={{ backgroundColor: org.brand_color }}
+            aria-hidden="true"
+          />
+          <p className="truncate text-sm font-semibold text-slate-900">{org.name}</p>
+        </div>
+        <Link
+          href="/onboarding"
+          title="Switch or create workspace"
+          aria-label="Switch or create workspace"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      </header>
+
+      {/* Mobile slide-over drawer */}
+      {drawerOpen ? (
+        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true">
+          <div
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+            aria-hidden="true"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col bg-white shadow-xl">
+            {renderSidebarContent(() => setDrawerOpen(false))}
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Desktop fixed sidebar */}
+      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white">
+        {renderSidebarContent()}
       </aside>
 
-      <main className="min-w-0 flex-1 px-6 py-8 lg:px-10">{children}</main>
+      <main className="min-w-0 flex-1 px-4 py-5 pb-24 sm:px-6 sm:py-6 lg:px-10 lg:py-8">
+        {children}
+      </main>
+
+      {/* Mobile bottom quick navigation */}
+      <nav
+        aria-label="Quick navigation"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden"
+      >
+        {mobileTabs.map((item) => {
+          const Icon = item.icon;
+          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={cn(
+                "flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium transition",
+                active ? "text-blue-700" : "text-slate-500 hover:text-slate-900"
+              )}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="max-w-full truncate">{item.label}</span>
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          className="flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium text-slate-500 hover:text-slate-900"
+        >
+          <Menu className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>More</span>
+        </button>
+      </nav>
     </div>
   );
 }

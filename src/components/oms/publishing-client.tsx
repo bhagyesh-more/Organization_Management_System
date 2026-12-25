@@ -86,7 +86,7 @@ export function ApiTokenCreateForm({ orgSlug }: { orgSlug: string }) {
           required
           minLength={2}
           placeholder="Token label (e.g. MMIT IEEE Public Website)"
-          className="min-w-60 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm outline-none focus:border-blue-600"
+          className="w-full flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm outline-none focus:border-blue-600 sm:min-w-60"
         />
         <button
           type="submit"

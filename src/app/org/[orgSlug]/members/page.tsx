@@ -163,7 +163,7 @@ export default async function MembersPage({
       ) : null}
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
+        <table className="w-full min-w-[640px] text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
             <tr>
               <th className="px-4 py-3 font-medium">{ctx.terminology.memberSingular}</th>
@@ -248,7 +248,7 @@ export default async function MembersPage({
         <section className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="text-sm font-semibold text-slate-900">Pending Invitations</h2>
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[600px] text-left text-xs">
               <thead className="border-b border-slate-200 text-slate-500">
                 <tr>
                   <th className="py-2 pr-3 font-medium">Email</th>

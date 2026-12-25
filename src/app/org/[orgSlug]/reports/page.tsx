@@ -65,7 +65,7 @@ export default async function ReportsPage({
         </p>
       </header>
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-xs text-slate-500">Total tasks</p>
           <p className="mt-1 text-2xl font-bold text-slate-900">{normalized.length}</p>

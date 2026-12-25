@@ -88,7 +88,7 @@ export function AssignMemberForm({
         name="membershipId"
         required
         defaultValue=""
-        className="min-w-48 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+        className="w-full flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:min-w-48"
       >
         <option value="" disabled>
           Select member to assign...
@@ -132,7 +132,7 @@ export function LinkDependencyForm({
         name="dependsOnTaskId"
         required
         defaultValue=""
-        className="min-w-48 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+        className="w-full flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:min-w-48"
       >
         <option value="" disabled>
           Blocked by task...

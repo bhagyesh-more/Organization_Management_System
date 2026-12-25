@@ -52,7 +52,7 @@ export function AssistantClient({ orgSlug }: { orgSlug: string }) {
           required
           minLength={2}
           placeholder="Ask about authorized meeting minutes, decisions, policies, or handovers..."
-          className="min-w-64 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+          className="w-full flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600 sm:min-w-64"
         />
         <button
           type="submit"

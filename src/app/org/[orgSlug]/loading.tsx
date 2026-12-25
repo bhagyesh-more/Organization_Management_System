@@ -6,7 +6,7 @@ export default function OrgRouteLoading() {
         <div className="h-7 w-64 rounded bg-slate-200" />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="h-24 rounded-xl border border-slate-200 bg-white p-4">
             <div className="h-3 w-24 rounded bg-slate-200" />

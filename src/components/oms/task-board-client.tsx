@@ -252,13 +252,16 @@ export function TaskBoardClient({
           })()}
         </section>
       ) : viewMode === "kanban" ? (
-        <section className="flex gap-4 overflow-x-auto pb-2" aria-label="Kanban board">
+        <section
+          className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:gap-4"
+          aria-label="Kanban board"
+        >
           {statuses.map((column) => {
             const columnTasks = tasks.filter((t) => t.statusId === column.id);
             return (
               <div
                 key={column.id}
-                className="w-72 shrink-0 rounded-xl border border-slate-200 bg-slate-100/70 p-3"
+                className="w-[82vw] max-w-72 shrink-0 snap-start rounded-xl border border-slate-200 bg-slate-100/70 p-3 sm:w-72"
               >
                 <div className="mb-3 flex items-center justify-between">
                   <TaskStatusBadge label={column.label} colorHex={column.colorHex} />

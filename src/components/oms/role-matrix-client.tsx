@@ -38,7 +38,7 @@ export function CreateRoleForm({ orgSlug }: { orgSlug: string }) {
         required
         minLength={2}
         placeholder="New role (e.g. Secretary, WebMaster)"
-        className="min-w-48 flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+        className="w-full flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs sm:min-w-48"
       />
       <button
         type="submit"
@@ -268,7 +268,7 @@ export function RolePermissionsEditor({
                       key={perm}
                       className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5"
                     >
-                      <div className="min-w-56 flex-1">
+                      <div className="min-w-0 w-full flex-1 sm:w-auto sm:min-w-56">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-medium text-slate-900">{meta.label}</span>
                           <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
