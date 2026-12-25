@@ -44,29 +44,29 @@ const PILLARS = [
 
 export default function HomePage() {
   return (
-    <main className="mx-auto max-w-6xl px-6 py-12 lg:py-16">
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:py-16">
       <header className="max-w-3xl">
-        <p className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-800">
+        <p className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-[11px] font-medium text-blue-800 sm:text-xs">
           Phase 0–1 Foundation · Initial Pilot: MMIT IEEE Student Branch
         </p>
-        <h1 className="mt-4 text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
+        <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl">
           Organization Management System
         </h1>
-        <p className="mt-4 text-lg leading-7 text-slate-600">
+        <p className="mt-3 text-base leading-6 text-slate-600 sm:mt-4 sm:text-lg sm:leading-7">
           A configurable, multi-organization platform for coordinating people and
           work, preserving institutional knowledge, recognizing verified
           contributions, and maintaining continuity across leadership changes.
         </p>
-        <div className="mt-6 flex flex-wrap gap-3">
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           <Link
             href="/signup"
-            className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white shadow-xs transition hover:bg-blue-700"
+            className="w-full rounded-lg bg-blue-600 px-5 py-2.5 text-center text-sm font-medium text-white shadow-xs transition hover:bg-blue-700 sm:w-auto"
           >
             Create workspace
           </Link>
           <Link
             href="/login"
-            className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-800 transition hover:bg-slate-50"
+            className="w-full rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-center text-sm font-medium text-slate-800 transition hover:bg-slate-50 sm:w-auto"
           >
             Sign in
           </Link>

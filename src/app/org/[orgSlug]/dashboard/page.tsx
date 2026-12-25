@@ -84,7 +84,7 @@ export default async function DashboardPage({
         </Link>
       </header>
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5" aria-label="Key metrics">
+      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5" aria-label="Key metrics">
         {cards.map((card) => (
           <div key={card.label} className="rounded-xl border border-slate-200 bg-white p-4">
             <p className="text-xs font-medium text-slate-500">{card.label}</p>

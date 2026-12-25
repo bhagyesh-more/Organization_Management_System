@@ -34,7 +34,11 @@ export function WorkspacePreview() {
               One platform, zero hardcoded structure
             </h2>
           </div>
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Organization templates">
+          <div
+            className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:pb-0"
+            role="tablist"
+            aria-label="Organization templates"
+          >
             {ORG_TEMPLATE_PACKS.map((pack) => (
               <button
                 key={pack.key}
@@ -43,7 +47,7 @@ export function WorkspacePreview() {
                 aria-selected={pack.key === selectedKey}
                 onClick={() => setSelectedKey(pack.key)}
                 className={cn(
-                  "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
+                  "shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
                   pack.key === selectedKey
                     ? "border-blue-600 bg-blue-600 text-white"
                     : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
