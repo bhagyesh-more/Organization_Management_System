@@ -33,8 +33,8 @@ export function InviteMemberForm({
     <section className="rounded-xl border border-slate-200 bg-white p-5">
       <h2 className="text-sm font-semibold text-slate-900">Invite a member</h2>
       <p className="mt-0.5 text-xs text-slate-500">
-        Emails a single-use 7-day invitation via Resend (with a copy-paste backup link). Recipients
-        must sign in or create an account using the exact invited email address.
+        Emails a single-use 7-day invitation (via SMTP or Resend, with a copy-paste backup link).
+        Recipients must sign in or create an account using the exact invited email address.
       </p>
       {state.error ? (
         <p className="mt-2 flex items-center gap-1.5 text-sm text-red-700" role="alert">

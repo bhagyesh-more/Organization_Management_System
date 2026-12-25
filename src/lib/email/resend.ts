@@ -1,3 +1,5 @@
+import nodemailer from "nodemailer";
+
 export interface SendInviteEmailInput {
   to: string;
   orgName: string;
@@ -12,6 +14,7 @@ export type InviteDeliveryStatus = "sent" | "pending_manual" | "failed";
 
 export interface SendInviteEmailResult {
   status: InviteDeliveryStatus;
+  provider?: "smtp" | "resend";
   error?: string;
 }
 
@@ -74,15 +77,61 @@ export function buildInviteEmailHtml(input: SendInviteEmailInput): string {
 </html>`;
 }
 
-export async function sendInvitationEmail(
-  input: SendInviteEmailInput
-): Promise<SendInviteEmailResult> {
-  const apiKey = (process.env.RESEND_API_KEY ?? "").trim();
-  const from = (process.env.EMAIL_FROM ?? "Organization Management System <onboarding@resend.dev>").trim();
+export function buildInviteEmailText(input: SendInviteEmailInput): string {
+  return [
+    `You're invited to join ${input.orgName} on Organization Management System.`,
+    `Role: ${input.roleName}`,
+    `Scope: ${input.unitName ?? "All chapters / Org-wide"}`,
+    `Account email: ${input.to}`,
+    `Accept your invitation (expires ${input.expiresAtIso.slice(0, 10)}): ${input.inviteUrl}`,
+    `If you don't have an account yet, create one using ${input.to}.`,
+  ].join("\n");
+}
 
-  if (!apiKey) {
-    return { status: "pending_manual" };
+async function sendViaSmtp(input: SendInviteEmailInput): Promise<SendInviteEmailResult> {
+  const user = (process.env.SMTP_USER ?? "").trim();
+  const pass = (process.env.SMTP_PASS ?? "").trim().replace(/\s+/g, "");
+  const host = (process.env.SMTP_HOST ?? "smtp.gmail.com").trim();
+  const port = Number(process.env.SMTP_PORT ?? "465");
+  const secure = Number.isFinite(port) ? port === 465 : true;
+
+  const configuredFrom = (process.env.EMAIL_FROM ?? "").trim();
+  const from =
+    !configuredFrom || (host.includes("gmail") && configuredFrom.includes("resend.dev"))
+      ? `Organization Management System <${user}>`
+      : configuredFrom;
+
+  try {
+    const transporter = nodemailer.createTransport({
+      host,
+      port: Number.isFinite(port) ? port : 465,
+      secure,
+      auth: { user, pass },
+    });
+
+    await transporter.sendMail({
+      from,
+      to: input.to,
+      subject: `You're invited to join ${input.orgName}`,
+      html: buildInviteEmailHtml(input),
+      text: buildInviteEmailText(input),
+    });
+
+    return { status: "sent", provider: "smtp" };
+  } catch (err) {
+    return {
+      status: "failed",
+      provider: "smtp",
+      error: err instanceof Error ? err.message : "SMTP delivery failed.",
+    };
   }
+}
+
+async function sendViaResend(input: SendInviteEmailInput): Promise<SendInviteEmailResult> {
+  const apiKey = (process.env.RESEND_API_KEY ?? "").trim();
+  const from = (
+    process.env.EMAIL_FROM ?? "Organization Management System <onboarding@resend.dev>"
+  ).trim();
 
   try {
     const response = await fetch("https://api.resend.com/emails", {
@@ -96,14 +145,7 @@ export async function sendInvitationEmail(
         to: [input.to],
         subject: `You're invited to join ${input.orgName}`,
         html: buildInviteEmailHtml(input),
-        text: [
-          `You're invited to join ${input.orgName} on Organization Management System.`,
-          `Role: ${input.roleName}`,
-          `Scope: ${input.unitName ?? "All chapters / Org-wide"}`,
-          `Account email: ${input.to}`,
-          `Accept your invitation (expires ${input.expiresAtIso.slice(0, 10)}): ${input.inviteUrl}`,
-          `If you don't have an account yet, create one using ${input.to}.`,
-        ].join("\n"),
+        text: buildInviteEmailText(input),
       }),
     });
 
@@ -111,15 +153,44 @@ export async function sendInvitationEmail(
       const errorText = await response.text().catch(() => "");
       return {
         status: "failed",
+        provider: "resend",
         error: `Resend rejected email (${response.status}): ${errorText.slice(0, 180)}`,
       };
     }
 
-    return { status: "sent" };
+    return { status: "sent", provider: "resend" };
   } catch (err) {
     return {
       status: "failed",
+      provider: "resend",
       error: err instanceof Error ? err.message : "Network error sending invitation email.",
     };
   }
+}
+
+/**
+ * Sends an invitation email using the first configured provider:
+ * 1) SMTP (e.g., Gmail App Password — works without owning a domain)
+ * 2) Resend (best once you verify a custom domain)
+ * 3) `pending_manual` fallback (copy-paste link shown in UI)
+ *
+ * Set EMAIL_PROVIDER=smtp or EMAIL_PROVIDER=resend to force one explicitly.
+ */
+export async function sendInvitationEmail(
+  input: SendInviteEmailInput
+): Promise<SendInviteEmailResult> {
+  const forced = (process.env.EMAIL_PROVIDER ?? "").trim().toLowerCase();
+  const hasSmtp = Boolean((process.env.SMTP_USER ?? "").trim() && (process.env.SMTP_PASS ?? "").trim());
+  const hasResend = Boolean((process.env.RESEND_API_KEY ?? "").trim());
+
+  if (forced === "resend") {
+    return hasResend ? sendViaResend(input) : { status: "pending_manual" };
+  }
+  if (forced === "smtp") {
+    return hasSmtp ? sendViaSmtp(input) : { status: "pending_manual" };
+  }
+
+  if (hasSmtp) return sendViaSmtp(input);
+  if (hasResend) return sendViaResend(input);
+  return { status: "pending_manual" };
 }
