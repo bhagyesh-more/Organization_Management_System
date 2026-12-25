@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { OrgTerminology } from "@/modules/templates/packs";
@@ -48,7 +49,7 @@ export function resolveTerminology(raw: unknown): OrgTerminology {
   };
 }
 
-export async function requireAuthenticatedUser() {
+export const requireAuthenticatedUser = cache(async () => {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -59,9 +60,9 @@ export async function requireAuthenticatedUser() {
   }
 
   return { supabase, user };
-}
+});
 
-export async function loadMyOrganizations(): Promise<OrgSummary[]> {
+export const loadMyOrganizations = cache(async (): Promise<OrgSummary[]> => {
   const { supabase } = await requireAuthenticatedUser();
   const { data } = await supabase.rpc("get_my_organizations");
   return (data ?? []).map((row) => ({
@@ -73,16 +74,16 @@ export async function loadMyOrganizations(): Promise<OrgSummary[]> {
     membership_id: row.membership_id,
     title: row.title,
   }));
-}
+});
 
-export async function loadOrgWorkspace(orgSlug: string) {
+export const loadOrgWorkspace = cache(async (orgSlug: string) => {
   const { supabase, user } = await requireAuthenticatedUser();
 
-  const { data: org } = await supabase
-    .from("organizations")
-    .select("*")
-    .eq("slug", orgSlug)
-    .maybeSingle();
+  // Fetch org metadata and user's org list in parallel (saves 1 sequential round-trip).
+  const [{ data: org }, { data: myOrgs }] = await Promise.all([
+    supabase.from("organizations").select("*").eq("slug", orgSlug).maybeSingle(),
+    supabase.rpc("get_my_organizations"),
+  ]);
 
   if (!org) {
     return null;
@@ -100,26 +101,24 @@ export async function loadOrgWorkspace(orgSlug: string) {
     return null;
   }
 
-  const [{ data: myOrgs }, { data: units }, { data: statuses }, { data: myAssignments }] =
-    await Promise.all([
-      supabase.rpc("get_my_organizations"),
-      supabase
-        .from("org_units")
-        .select("*")
-        .eq("org_id", org.id)
-        .eq("is_archived", false)
-        .order("sort_order", { ascending: true }),
-      supabase
-        .from("workflow_statuses")
-        .select("*")
-        .eq("org_id", org.id)
-        .order("sort_order", { ascending: true }),
-      supabase
-        .from("member_role_assignments")
-        .select("role_id, unit_id, roles(key, name, is_admin)")
-        .eq("org_id", org.id)
-        .eq("membership_id", membership.id),
-    ]);
+  const [{ data: units }, { data: statuses }, { data: myAssignments }] = await Promise.all([
+    supabase
+      .from("org_units")
+      .select("*")
+      .eq("org_id", org.id)
+      .eq("is_archived", false)
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("workflow_statuses")
+      .select("*")
+      .eq("org_id", org.id)
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("member_role_assignments")
+      .select("role_id, unit_id, roles(key, name, is_admin)")
+      .eq("org_id", org.id)
+      .eq("membership_id", membership.id),
+  ]);
 
   const isAdmin = (myAssignments ?? []).some((a) => {
     const role = a.roles as { is_admin?: boolean } | null;
@@ -137,4 +136,4 @@ export async function loadOrgWorkspace(orgSlug: string) {
     units: units ?? [],
     statuses: statuses ?? [],
   };
-}
+});
