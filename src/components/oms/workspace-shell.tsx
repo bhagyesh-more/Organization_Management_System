@@ -268,7 +268,7 @@ export function WorkspaceShell({
       ) : null}
 
       {/* Desktop fixed sidebar */}
-      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white">
+      <aside className="hidden border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r">
         {renderSidebarContent()}
       </aside>
 
