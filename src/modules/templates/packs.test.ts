@@ -21,15 +21,12 @@ describe("ORG_TEMPLATE_PACKS", () => {
     expect(student?.statuses.find((s) => s.key === "in_progress")?.lifecycle).toBe("in_progress");
   });
 
-  it("configures student_branch with org_manager, cross-chapter ExCom task.assign, and restricted member", () => {
-    const student = getTemplatePack("student_branch");
-    const manager = student?.roles.find((r) => r.key === "org_manager");
-    const excom = student?.roles.find((r) => r.key === "executive_committee");
-    const member = student?.roles.find((r) => r.key === "member");
-
-    expect(manager?.isAdmin).toBe(true);
-    expect(excom?.permissions.find((p) => p.key === "task.assign")?.scope).toBe("org");
-    expect(excom?.permissions.find((p) => p.key === "contribution.verify")?.scope).toBe("unit");
-    expect(member?.permissions.some((p) => p.key === "task.assign")).toBe(false);
+  it("seeds every organization with only the Organization Manager role initially", () => {
+    for (const pack of ORG_TEMPLATE_PACKS) {
+      expect(pack.roles).toHaveLength(1);
+      expect(pack.roles[0]?.key).toBe("org_manager");
+      expect(pack.roles[0]?.name).toBe("Organization Manager");
+      expect(pack.roles[0]?.isAdmin).toBe(true);
+    }
   });
 });

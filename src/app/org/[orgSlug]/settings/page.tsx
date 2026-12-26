@@ -11,6 +11,7 @@ import {
   DeleteRoleButton,
   RolePermissionsEditor,
 } from "@/components/oms/role-matrix-client";
+import { OrgBrandingForm } from "@/components/oms/org-branding-form";
 import { canDeleteRole } from "@/modules/organizations/governance";
 
 export default async function SettingsPage({
@@ -89,6 +90,21 @@ export default async function SettingsPage({
           </a>
         ) : null}
       </header>
+
+      {ctx.isAdmin ? (
+        <section className="rounded-xl border border-slate-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-slate-900">Organization Logo &amp; Brand</h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Appears in the workspace sidebar, mobile header, and invitation pages.
+          </p>
+          <OrgBrandingForm
+            orgSlug={ctx.org.slug}
+            orgName={ctx.org.name}
+            currentLogoUrl={ctx.org.logo_url}
+            currentBrandColor={ctx.org.brand_color}
+          />
+        </section>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-xl border border-slate-200 bg-white p-5">

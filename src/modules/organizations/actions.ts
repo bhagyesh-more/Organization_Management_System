@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { loadOrgWorkspace } from "@/modules/organizations/context";
 import type { Json } from "@/lib/supabase/database.types";
 import { buildAppBaseUrl, sendInvitationEmail, type InviteDeliveryStatus } from "@/lib/email/resend";
 import { getTemplatePack } from "@/modules/templates/packs";
@@ -237,4 +238,102 @@ export async function signOutToRedirectAction(formData: FormData) {
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut();
   redirect(safeTarget);
+}
+
+const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+const ALLOWED_LOGO_TYPES: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/svg+xml": "svg",
+};
+
+export interface BrandingActionState {
+  error?: string;
+  success?: string;
+}
+
+export async function updateOrgBrandingAction(
+  _prev: BrandingActionState,
+  formData: FormData
+): Promise<BrandingActionState> {
+  const orgSlug = String(formData.get("orgSlug") ?? "").trim();
+  const brandColor = String(formData.get("brandColor") ?? "#1d4ed8").trim();
+  const removeLogo = formData.get("removeLogo") === "true";
+  const logoUrlInput = String(formData.get("logoUrl") ?? "").trim();
+  const logoFile = formData.get("logoFile");
+
+  if (!orgSlug) return { error: "Missing organization identifier." };
+  if (!/^#[0-9a-fA-F]{6}$/.test(brandColor)) {
+    return { error: "Brand color must be a valid hex code (e.g. #1d4ed8)." };
+  }
+
+  const ctx = await loadOrgWorkspace(orgSlug);
+  if (!ctx) return { error: "Workspace not found or unauthorized." };
+
+  const { data: canManage } = await ctx.supabase.rpc("has_org_permission", {
+    target_org_id: ctx.org.id,
+    perm_key: "org.manage",
+  });
+  if (!canManage) {
+    return { error: "You do not have permission to update organization branding." };
+  }
+
+  let nextLogoUrl: string | null = ctx.org.logo_url;
+
+  if (removeLogo) {
+    nextLogoUrl = null;
+  } else if (logoFile instanceof File && logoFile.size > 0) {
+    if (logoFile.size > MAX_LOGO_BYTES) {
+      return { error: "Logo file must be 2 MB or smaller." };
+    }
+    const ext = ALLOWED_LOGO_TYPES[logoFile.type];
+    if (!ext) {
+      return { error: "Logo must be a PNG, JPEG, WebP, or SVG image." };
+    }
+
+    const path = `${ctx.org.id}/logo-${Date.now()}.${ext}`;
+    const buffer = Buffer.from(await logoFile.arrayBuffer());
+    const { error: uploadError } = await ctx.supabase.storage
+      .from("oms-logos")
+      .upload(path, buffer, { contentType: logoFile.type, upsert: true });
+
+    if (uploadError) {
+      return { error: `Logo upload failed: ${uploadError.message}` };
+    }
+
+    const { data: publicUrlData } = ctx.supabase.storage.from("oms-logos").getPublicUrl(path);
+    nextLogoUrl = publicUrlData.publicUrl;
+  } else if (logoUrlInput) {
+    try {
+      const parsedUrl = new URL(logoUrlInput);
+      if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
+        return { error: "Logo URL must start with https:// or http://." };
+      }
+      nextLogoUrl = parsedUrl.toString();
+    } catch {
+      return { error: "Please enter a valid logo image URL." };
+    }
+  }
+
+  const { error } = await ctx.supabase
+    .from("organizations")
+    .update({ logo_url: nextLogoUrl, brand_color: brandColor })
+    .eq("id", ctx.org.id);
+
+  if (error) return { error: error.message };
+
+  await ctx.supabase.from("audit_logs").insert({
+    org_id: ctx.org.id,
+    actor_user_id: ctx.user.id,
+    action: "org.branding_updated",
+    entity_type: "organization",
+    entity_id: ctx.org.id,
+    metadata: { brand_color: brandColor, has_logo: Boolean(nextLogoUrl) },
+  });
+
+  revalidatePath(`/org/${ctx.org.slug}`, "layout");
+  revalidatePath(`/org/${ctx.org.slug}/settings`);
+  revalidatePath("/onboarding");
+  return { success: removeLogo ? "Logo removed and brand color saved." : "Organization branding saved." };
 }

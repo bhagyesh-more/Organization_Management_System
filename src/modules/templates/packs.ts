@@ -40,34 +40,12 @@ export interface OrgTemplatePack {
   contributionCategories: Array<{ key: string; name: string; requiresEvidence: boolean }>;
 }
 
-const DEFAULT_LEAD_PERMS: Array<{ key: PermissionKey; scope: PermissionScope }> = [
-  { key: "member.read", scope: "org" },
-  { key: "project.read", scope: "org" },
-  { key: "project.manage", scope: "unit" },
-  { key: "task.create", scope: "unit" },
-  { key: "task.assign", scope: "unit" },
-  { key: "task.update_own", scope: "org" },
-  { key: "task.review", scope: "unit" },
-  { key: "doc.read", scope: "org" },
-  { key: "doc.write", scope: "unit" },
-  { key: "contribution.submit", scope: "org" },
-  { key: "contribution.verify", scope: "unit" },
-  { key: "handover.manage", scope: "unit" },
-  { key: "report.read", scope: "unit" },
-];
-
-const DEFAULT_MEMBER_PERMS: Array<{ key: PermissionKey; scope: PermissionScope }> = [
-  { key: "member.read", scope: "org" },
-  { key: "project.read", scope: "org" },
-  { key: "task.update_own", scope: "org" },
-  { key: "doc.read", scope: "org" },
-  { key: "contribution.submit", scope: "org" },
-];
-
-const STUDENT_EXCOM_PERMS: Array<{ key: PermissionKey; scope: PermissionScope }> =
-  DEFAULT_LEAD_PERMS.map((perm) =>
-    perm.key === "task.assign" ? { key: perm.key, scope: "org" } : perm
-  );
+const ORG_MANAGER_ROLE: TemplateRolePreset = {
+  key: "org_manager",
+  name: "Organization Manager",
+  isAdmin: true,
+  permissions: [],
+};
 
 export const ORG_TEMPLATE_PACKS: readonly OrgTemplatePack[] = [
   {
@@ -85,16 +63,7 @@ export const ORG_TEMPLATE_PACKS: readonly OrgTemplatePack[] = [
       contributionLabel: "Contribution Passport",
     },
     defaultUnitTypes: ["executive", "committee", "chapter"],
-    roles: [
-      { key: "org_manager", name: "Organization Manager", isAdmin: true, permissions: [] },
-      {
-        key: "executive_committee",
-        name: "Executive Committee",
-        isAdmin: false,
-        permissions: STUDENT_EXCOM_PERMS,
-      },
-      { key: "member", name: "Member", isAdmin: false, permissions: DEFAULT_MEMBER_PERMS },
-    ],
+    roles: [ORG_MANAGER_ROLE],
     statuses: [
       { key: "todo", label: "To Do", lifecycle: "backlog", colorHex: "#64748b", requiresReason: false, requiresEvidence: false, isDefault: true, isTerminal: false },
       { key: "assigned", label: "Assigned", lifecycle: "assigned", colorHex: "#0284c7", requiresReason: false, requiresEvidence: false, isDefault: false, isTerminal: false },
@@ -127,11 +96,7 @@ export const ORG_TEMPLATE_PACKS: readonly OrgTemplatePack[] = [
       contributionLabel: "Impact Record",
     },
     defaultUnitTypes: ["program", "chapter", "field_unit"],
-    roles: [
-      { key: "director", name: "Program Director", isAdmin: true, permissions: [] },
-      { key: "coordinator", name: "Coordinator", isAdmin: false, permissions: DEFAULT_LEAD_PERMS },
-      { key: "volunteer", name: "Volunteer", isAdmin: false, permissions: DEFAULT_MEMBER_PERMS },
-    ],
+    roles: [ORG_MANAGER_ROLE],
     statuses: [
       { key: "planned", label: "Planned", lifecycle: "backlog", colorHex: "#64748b", requiresReason: false, requiresEvidence: false, isDefault: true, isTerminal: false },
       { key: "assigned", label: "Assigned", lifecycle: "assigned", colorHex: "#0284c7", requiresReason: false, requiresEvidence: false, isDefault: false, isTerminal: false },
@@ -160,11 +125,7 @@ export const ORG_TEMPLATE_PACKS: readonly OrgTemplatePack[] = [
       contributionLabel: "Research Record",
     },
     defaultUnitTypes: ["lab", "track", "working_group"],
-    roles: [
-      { key: "pi", name: "Principal Investigator", isAdmin: true, permissions: [] },
-      { key: "group_lead", name: "Working Group Lead", isAdmin: false, permissions: DEFAULT_LEAD_PERMS },
-      { key: "researcher", name: "Researcher", isAdmin: false, permissions: DEFAULT_MEMBER_PERMS },
-    ],
+    roles: [ORG_MANAGER_ROLE],
     statuses: [
       { key: "scoped", label: "Scoped", lifecycle: "backlog", colorHex: "#64748b", requiresReason: false, requiresEvidence: false, isDefault: true, isTerminal: false },
       { key: "active", label: "Active", lifecycle: "in_progress", colorHex: "#2563eb", requiresReason: false, requiresEvidence: false, isDefault: false, isTerminal: false },
@@ -192,11 +153,7 @@ export const ORG_TEMPLATE_PACKS: readonly OrgTemplatePack[] = [
       contributionLabel: "Work Log",
     },
     defaultUnitTypes: ["department", "team", "squad"],
-    roles: [
-      { key: "owner", name: "Founder / Admin", isAdmin: true, permissions: [] },
-      { key: "team_lead", name: "Team Lead", isAdmin: false, permissions: DEFAULT_LEAD_PERMS },
-      { key: "teammate", name: "Teammate", isAdmin: false, permissions: DEFAULT_MEMBER_PERMS },
-    ],
+    roles: [ORG_MANAGER_ROLE],
     statuses: [
       { key: "backlog", label: "Backlog", lifecycle: "backlog", colorHex: "#64748b", requiresReason: false, requiresEvidence: false, isDefault: true, isTerminal: false },
       { key: "in_progress", label: "In Progress", lifecycle: "in_progress", colorHex: "#2563eb", requiresReason: false, requiresEvidence: false, isDefault: false, isTerminal: false },
