@@ -140,8 +140,13 @@ html.dark .text-red-800 {
 }
 
 html.dark .hover\:bg-slate-50:hover,
-html.dark .hover\:bg-slate-100:hover {
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-white:hover {
   background-color: #1e293b !important;
+}
+
+html.dark .hover\:text-slate-900:hover {
+  color: #f8fafc !important;
 }
 
 html.dark input:not([type="color"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
