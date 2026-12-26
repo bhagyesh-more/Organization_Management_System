@@ -3,6 +3,7 @@ import { loadMyOrganizations, requireAuthenticatedUser } from "@/modules/organiz
 import { signOutAction } from "@/modules/organizations/actions";
 import { canCreateOrganization } from "@/modules/organizations/governance";
 import { OnboardingForm } from "@/components/oms/onboarding-form";
+import { ThemeToggle } from "@/components/oms/theme-toggle";
 import { ArrowRight, Building2, Lock, LogOut } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ export default async function OnboardingPage() {
           <p className="mt-1 text-sm text-slate-600">Signed in as {user.email}</p>
         </div>
         <div className="flex items-center gap-2">
+          <ThemeToggle compact />
           <Link
             href="/transcript"
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { WorkspacePreview } from "@/components/oms/workspace-preview";
+import { ThemeToggle } from "@/components/oms/theme-toggle";
 import {
   ArrowRightLeft,
   Award,
@@ -46,9 +47,12 @@ export default function HomePage() {
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:py-16">
       <header className="max-w-3xl">
-        <p className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-[11px] font-medium text-blue-800 sm:text-xs">
-          Phase 0–1 Foundation · Initial Pilot: MMIT IEEE Student Branch
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-[11px] font-medium text-blue-800 sm:text-xs">
+            Phase 0–1 Foundation · Initial Pilot: MMIT IEEE Student Branch
+          </p>
+          <ThemeToggle />
+        </div>
         <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl">
           Organization Management System
         </h1>
