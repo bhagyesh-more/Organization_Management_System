@@ -18,7 +18,12 @@ export default async function OrgLayout({
 
   return (
     <WorkspaceShell
-      org={{ slug: ctx.org.slug, name: ctx.org.name, brand_color: ctx.org.brand_color }}
+      org={{
+        slug: ctx.org.slug,
+        name: ctx.org.name,
+        brand_color: ctx.org.brand_color,
+        logo_url: ctx.org.logo_url,
+      }}
       myOrgs={ctx.myOrgs}
       terminology={ctx.terminology}
       userEmail={ctx.user.email ?? ""}

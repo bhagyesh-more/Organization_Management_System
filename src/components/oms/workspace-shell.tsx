@@ -7,6 +7,7 @@ import { signOutAction } from "@/modules/organizations/actions";
 import type { OrgSummary } from "@/modules/organizations/context";
 import type { OrgTerminology } from "@/modules/templates/packs";
 import { cn } from "@/lib/utils";
+import { ThemeToggle } from "@/components/oms/theme-toggle";
 import {
   ArrowRightLeft,
   Award,
@@ -31,11 +32,46 @@ import {
 } from "lucide-react";
 
 interface WorkspaceShellProps {
-  org: { slug: string; name: string; brand_color: string };
+  org: { slug: string; name: string; brand_color: string; logo_url?: string | null };
   myOrgs: OrgSummary[];
   terminology: OrgTerminology;
   userEmail: string;
   children: React.ReactNode;
+}
+
+function OrgAvatar({
+  name,
+  brandColor,
+  logoUrl,
+  size = "md",
+}: {
+  name: string;
+  brandColor: string;
+  logoUrl?: string | null;
+  size?: "sm" | "md";
+}) {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase() ?? "")
+    .join("");
+  const box = size === "sm" ? "h-7 w-7 rounded-md text-[10px]" : "h-8 w-8 rounded-lg text-xs";
+
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden font-bold text-white ${box}`}
+      style={{ backgroundColor: brandColor }}
+      aria-hidden="true"
+    >
+      {logoUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={logoUrl} alt="" className="h-full w-full object-cover" />
+      ) : (
+        initials || "O"
+      )}
+    </span>
+  );
 }
 
 export function WorkspaceShell({
@@ -95,11 +131,7 @@ export function WorkspaceShell({
         <div className="border-b border-slate-200 p-4">
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <span
-                className="h-8 w-8 shrink-0 rounded-lg"
-                style={{ backgroundColor: org.brand_color }}
-                aria-hidden="true"
-              />
+              <OrgAvatar name={org.name} brandColor={org.brand_color} logoUrl={org.logo_url} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-slate-900">{org.name}</p>
                 <p className="truncate text-xs text-slate-500">/{org.slug}</p>
@@ -168,7 +200,10 @@ export function WorkspaceShell({
         </nav>
 
         <div className="border-t border-slate-200 p-4">
-          <p className="truncate text-xs text-slate-500">{userEmail}</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="truncate text-xs text-slate-500">{userEmail}</p>
+            <ThemeToggle compact />
+          </div>
           <form action={signOutAction} className="mt-2">
             <button
               type="submit"
@@ -197,21 +232,25 @@ export function WorkspaceShell({
           >
             <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
-          <span
-            className="h-7 w-7 shrink-0 rounded-md"
-            style={{ backgroundColor: org.brand_color }}
-            aria-hidden="true"
+          <OrgAvatar
+            name={org.name}
+            brandColor={org.brand_color}
+            logoUrl={org.logo_url}
+            size="sm"
           />
           <p className="truncate text-sm font-semibold text-slate-900">{org.name}</p>
         </div>
-        <Link
-          href="/onboarding"
-          title="Switch or create workspace"
-          aria-label="Switch or create workspace"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-        </Link>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <ThemeToggle compact />
+          <Link
+            href="/onboarding"
+            title="Switch or create workspace"
+            aria-label="Switch or create workspace"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
       </header>
 
       {/* Mobile slide-over drawer */}
