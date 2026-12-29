@@ -245,8 +245,29 @@ const ALLOWED_LOGO_TYPES: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/webp": "webp",
-  "image/svg+xml": "svg",
 };
+
+function matchesImageMagicBytes(buffer: Buffer, ext: string): boolean {
+  if (buffer.length < 12) return false;
+  if (ext === "png") {
+    return (
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47
+    );
+  }
+  if (ext === "jpg") {
+    return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  }
+  if (ext === "webp") {
+    return (
+      buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buffer.subarray(8, 12).toString("ascii") === "WEBP"
+    );
+  }
+  return false;
+}
 
 export interface BrandingActionState {
   error?: string;
@@ -289,11 +310,15 @@ export async function updateOrgBrandingAction(
     }
     const ext = ALLOWED_LOGO_TYPES[logoFile.type];
     if (!ext) {
-      return { error: "Logo must be a PNG, JPEG, WebP, or SVG image." };
+      return { error: "Logo must be a PNG, JPEG, or WebP image (SVG uploads are disabled for XSS safety)." };
+    }
+
+    const buffer = Buffer.from(await logoFile.arrayBuffer());
+    if (!matchesImageMagicBytes(buffer, ext)) {
+      return { error: "Uploaded file contents do not match a valid PNG, JPEG, or WebP image." };
     }
 
     const path = `${ctx.org.id}/logo-${Date.now()}.${ext}`;
-    const buffer = Buffer.from(await logoFile.arrayBuffer());
     const { error: uploadError } = await ctx.supabase.storage
       .from("oms-logos")
       .upload(path, buffer, { contentType: logoFile.type, upsert: true });
@@ -307,12 +332,12 @@ export async function updateOrgBrandingAction(
   } else if (logoUrlInput) {
     try {
       const parsedUrl = new URL(logoUrlInput);
-      if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
-        return { error: "Logo URL must start with https:// or http://." };
+      if (parsedUrl.protocol !== "https:") {
+        return { error: "Logo URL must use HTTPS (https://)." };
       }
       nextLogoUrl = parsedUrl.toString();
     } catch {
-      return { error: "Please enter a valid logo image URL." };
+      return { error: "Please enter a valid HTTPS logo image URL." };
     }
   }
 

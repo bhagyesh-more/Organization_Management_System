@@ -56,11 +56,11 @@ export function OrgBrandingForm({
         <div className="min-w-0 flex-1 space-y-2">
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Upload logo image (PNG, JPEG, WebP, SVG · max 2 MB)</span>
+            <span>Upload logo image (PNG, JPEG, WebP · max 2 MB)</span>
             <input
               type="file"
               name="logoFile"
-              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              accept="image/png,image/jpeg,image/webp"
               className="sr-only"
               onChange={(e) => {
                 const file = e.target.files?.[0];
