@@ -5,6 +5,7 @@ import { z } from "zod";
 import { loadOrgWorkspace } from "@/modules/organizations/context";
 import { PERMISSION_KEYS } from "@/modules/rbac/permissions";
 import { canDeleteRole } from "@/modules/organizations/governance";
+import { getRolePreset } from "@/modules/organizations/role-presets";
 
 export interface ConfigActionState {
   error?: string;
@@ -322,4 +323,129 @@ export async function deleteRoleAction(
   revalidatePath(`/org/${ctx.org.slug}/settings`);
   revalidatePath(`/org/${ctx.org.slug}/members`);
   return { success: `Role "${role.name}" deleted.` };
+}
+
+export async function applyRolePresetAction(
+  _prev: ConfigActionState,
+  formData: FormData
+): Promise<ConfigActionState> {
+  const orgSlug = String(formData.get("orgSlug") ?? "");
+  const presetKey = String(formData.get("presetKey") ?? "");
+  const preset = getRolePreset(presetKey);
+  if (!orgSlug || !preset) {
+    return { error: "Selected role preset was not found." };
+  }
+
+  const ctx = await loadOrgWorkspace(orgSlug);
+  if (!ctx) return { error: "Workspace not found or unauthorized." };
+
+  const { data: canManage } = await ctx.supabase.rpc("has_org_permission", {
+    target_org_id: ctx.org.id,
+    perm_key: "role.manage",
+  });
+  if (!canManage) {
+    return { error: "You do not have permission to create roles." };
+  }
+
+  const key = `${toKey(preset.key)}_${Date.now().toString(36).slice(-3)}`;
+  const { data: createdRole, error: roleError } = await ctx.supabase
+    .from("roles")
+    .insert({
+      org_id: ctx.org.id,
+      key,
+      name: preset.name,
+      description: preset.description,
+      is_system: false,
+      is_admin: false,
+    })
+    .select("id, name")
+    .single();
+
+  if (roleError || !createdRole) {
+    return { error: roleError?.message ?? "Could not create role from preset." };
+  }
+
+  if (preset.permissions.length > 0) {
+    const { error: permError } = await ctx.supabase.from("role_permissions").insert(
+      preset.permissions.map((perm) => ({
+        org_id: ctx.org.id,
+        role_id: createdRole.id,
+        permission_key: perm.key,
+        scope: perm.scope,
+      }))
+    );
+    if (permError) {
+      return { error: `Role created, but permissions failed: ${permError.message}` };
+    }
+  }
+
+  await ctx.supabase.from("audit_logs").insert({
+    org_id: ctx.org.id,
+    actor_user_id: ctx.user.id,
+    action: "role.preset_applied",
+    entity_type: "role",
+    entity_id: createdRole.id,
+    metadata: { preset_key: preset.key, name: preset.name, permissions_count: preset.permissions.length },
+  });
+
+  revalidatePath(`/org/${ctx.org.slug}/settings`);
+  revalidatePath(`/org/${ctx.org.slug}/members`);
+  return { success: `Added "${preset.name}" preset with ${preset.permissions.length} permissions.` };
+}
+
+export async function renameRoleAction(
+  _prev: ConfigActionState,
+  formData: FormData
+): Promise<ConfigActionState> {
+  const orgSlug = String(formData.get("orgSlug") ?? "");
+  const roleId = String(formData.get("roleId") ?? "");
+  const nextName = String(formData.get("name") ?? "").trim();
+
+  if (!orgSlug || !roleId || nextName.length < 2 || nextName.length > 80) {
+    return { error: "Role name must be between 2 and 80 characters." };
+  }
+
+  const ctx = await loadOrgWorkspace(orgSlug);
+  if (!ctx) return { error: "Workspace not found or unauthorized." };
+
+  const { data: canManage } = await ctx.supabase.rpc("has_org_permission", {
+    target_org_id: ctx.org.id,
+    perm_key: "role.manage",
+  });
+  if (!canManage) {
+    return { error: "You do not have permission to rename roles." };
+  }
+
+  const { data: role } = await ctx.supabase
+    .from("roles")
+    .select("id, name, is_admin, key")
+    .eq("org_id", ctx.org.id)
+    .eq("id", roleId)
+    .maybeSingle();
+
+  if (!role) return { error: "Role not found." };
+  if (role.is_admin || role.key === "org_manager") {
+    return { error: "Organization Manager role is locked and cannot be renamed." };
+  }
+
+  const { error } = await ctx.supabase
+    .from("roles")
+    .update({ name: nextName })
+    .eq("org_id", ctx.org.id)
+    .eq("id", role.id);
+
+  if (error) return { error: error.message };
+
+  await ctx.supabase.from("audit_logs").insert({
+    org_id: ctx.org.id,
+    actor_user_id: ctx.user.id,
+    action: "role.renamed",
+    entity_type: "role",
+    entity_id: role.id,
+    metadata: { from: role.name, to: nextName },
+  });
+
+  revalidatePath(`/org/${ctx.org.slug}/settings`);
+  revalidatePath(`/org/${ctx.org.slug}/members`);
+  return { success: `Renamed "${role.name}" to "${nextName}".` };
 }

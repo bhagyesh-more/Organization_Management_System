@@ -9,7 +9,9 @@ import {
 import {
   CreateRoleForm,
   DeleteRoleButton,
+  RenameRoleButton,
   RolePermissionsEditor,
+  RolePresetsPanel,
 } from "@/components/oms/role-matrix-client";
 import { OrgBrandingForm } from "@/components/oms/org-branding-form";
 import { canDeleteRole } from "@/modules/organizations/governance";
@@ -143,17 +145,24 @@ export default async function SettingsPage({
                       {role.is_system ? " · system" : " · custom"}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs text-slate-600">
-                      {role.is_admin ? "admin (all)" : role.key}
+                      {role.is_admin ? "locked · admin (all)" : role.key}
                     </span>
                     {canManageRoles && !role.is_admin ? (
-                      <a
-                        href="#role-permissions"
-                        className="rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-50"
-                      >
-                        Permissions
-                      </a>
+                      <>
+                        <a
+                          href="#role-permissions"
+                          className="rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-50"
+                        >
+                          Permissions
+                        </a>
+                        <RenameRoleButton
+                          orgSlug={ctx.org.slug}
+                          roleId={role.id}
+                          currentName={role.name}
+                        />
+                      </>
                     ) : null}
                     {canManageRoles ? (
                       <DeleteRoleButton
@@ -169,7 +178,12 @@ export default async function SettingsPage({
               );
             })}
           </ul>
-          {canManageRoles ? <CreateRoleForm orgSlug={ctx.org.slug} /> : null}
+          {canManageRoles ? (
+            <>
+              <RolePresetsPanel orgSlug={ctx.org.slug} />
+              <CreateRoleForm orgSlug={ctx.org.slug} />
+            </>
+          ) : null}
         </section>
       </div>
 
