@@ -27,6 +27,7 @@ export interface TaskListItem {
   dueAt: string | null;
   unitName: string | null;
   projectTitle: string | null;
+  assigneeNames?: string[];
 }
 
 interface StatusOption {
@@ -47,6 +48,7 @@ export function TaskBoardClient({
   statuses,
   units,
   projects,
+  members = [],
 }: {
   orgSlug: string;
   unitLabel: string;
@@ -55,6 +57,7 @@ export function TaskBoardClient({
   statuses: StatusOption[];
   units: Array<{ id: string; name: string }>;
   projects: Array<{ id: string; title: string }>;
+  members?: Array<{ id: string; label: string }>;
 }) {
   const [createState, createAction, creating] = useActionState(createTaskAction, EMPTY_STATE);
   const [transState, transAction, transitioning] = useActionState(
@@ -149,10 +152,25 @@ export function TaskBoardClient({
               </option>
             ))}
           </select>
+          {members.length > 0 ? (
+            <select
+              name="assigneeMembershipId"
+              defaultValue=""
+              aria-label="Assign to member"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-600"
+            >
+              <option value="">Unassigned</option>
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  Assign: {m.label}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <button
             type="submit"
             disabled={creating || statuses.length === 0}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60 lg:col-span-3"
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60 ${members.length > 0 ? "lg:col-span-2" : "lg:col-span-3"}`}
           >
             {creating ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
             Add task
@@ -289,6 +307,11 @@ export function TaskBoardClient({
                           <PriorityBadge priority={task.priority} />
                           <DeadlineHealthBadge health={task.deadlineHealth} />
                         </div>
+                        {task.assigneeNames && task.assigneeNames.length > 0 ? (
+                          <p className="mt-2 truncate text-[11px] text-slate-500">
+                            Assigned: {task.assigneeNames.join(", ")}
+                          </p>
+                        ) : null}
                       </Link>
                     ))
                   )}
@@ -320,7 +343,14 @@ export function TaskBoardClient({
                       {task.title}
                     </Link>
                     <p className="mt-0.5 text-xs text-slate-500">
-                      {[task.projectTitle, task.unitName, task.dueAt ? `Due ${task.dueAt.slice(0, 10)}` : null]
+                      {[
+                        task.projectTitle,
+                        task.unitName,
+                        task.dueAt ? `Due ${task.dueAt.slice(0, 10)}` : null,
+                        task.assigneeNames && task.assigneeNames.length > 0
+                          ? `Assigned: ${task.assigneeNames.join(", ")}`
+                          : null,
+                      ]
                         .filter(Boolean)
                         .join(" · ") || "General operation"}
                     </p>

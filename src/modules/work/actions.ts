@@ -35,6 +35,7 @@ const createTaskSchema = z.object({
   projectId: z.string().uuid().optional().or(z.literal("")),
   unitId: z.string().uuid().optional().or(z.literal("")),
   dueAt: z.string().optional().or(z.literal("")),
+  assigneeMembershipId: z.string().uuid().optional().or(z.literal("")),
 });
 
 const transitionSchema = z.object({
@@ -155,6 +156,7 @@ export async function createTaskAction(
     projectId: formData.get("projectId") || "",
     unitId: formData.get("unitId") || "",
     dueAt: formData.get("dueAt") || "",
+    assigneeMembershipId: formData.get("assigneeMembershipId") || "",
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid task details." };
@@ -190,9 +192,25 @@ export async function createTaskAction(
     reason: "Task created",
   });
 
+  if (parsed.data.assigneeMembershipId) {
+    const { data: canAssign } = await ctx.supabase.rpc("has_org_permission", {
+      target_org_id: ctx.org.id,
+      perm_key: "task.assign",
+      target_unit_id: parsed.data.unitId || undefined,
+    });
+    if (canAssign) {
+      await ctx.supabase.from("task_assignees").insert({
+        org_id: ctx.org.id,
+        task_id: created.id,
+        membership_id: parsed.data.assigneeMembershipId,
+      });
+    }
+  }
+
   revalidatePath(`/org/${ctx.org.slug}/tasks`);
+  revalidatePath(`/org/${ctx.org.slug}/my-work`);
   revalidatePath(`/org/${ctx.org.slug}/dashboard`);
-  return { success: "Task created." };
+  return { success: parsed.data.assigneeMembershipId ? "Task created and assigned." : "Task created." };
 }
 
 export async function transitionTaskStatusAction(
