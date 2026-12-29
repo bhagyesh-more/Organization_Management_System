@@ -24,6 +24,10 @@ export const PERMISSION_KEYS = [
   "report.read",
   "publish.approve",
   "audit.read",
+  "chat.read",
+  "chat.send",
+  "chat.create_group",
+  "chat.moderate",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -38,7 +42,8 @@ export interface PermissionMeta {
     | "Work & Tasks"
     | "Memory & Decisions"
     | "Contributions & Handovers"
-    | "Reports, Publishing & Audit";
+    | "Reports, Publishing & Audit"
+    | "Communication & Chat";
 }
 
 export const PERMISSION_META: Record<PermissionKey, PermissionMeta> = {
@@ -166,6 +171,26 @@ export const PERMISSION_META: Record<PermissionKey, PermissionMeta> = {
     label: "View audit log",
     description: "Read the organization's append-only security and activity trail.",
     category: "Reports, Publishing & Audit",
+  },
+  "chat.read": {
+    label: "Read chat channels",
+    description: "View organization, unit, project, group, and direct message channels.",
+    category: "Communication & Chat",
+  },
+  "chat.send": {
+    label: "Send chat messages",
+    description: "Post messages, replies, reactions, polls, and attachments in allowed channels.",
+    category: "Communication & Chat",
+  },
+  "chat.create_group": {
+    label: "Create group chats",
+    description: "Start custom private group conversations with organization members.",
+    category: "Communication & Chat",
+  },
+  "chat.moderate": {
+    label: "Moderate chat channels",
+    description: "Post in read-only notice channels, pin/remove non-DM messages, and manage channel locks.",
+    category: "Communication & Chat",
   },
 };
 

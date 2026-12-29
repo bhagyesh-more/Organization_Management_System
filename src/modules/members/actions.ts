@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { loadOrgWorkspace, requireAuthenticatedUser } from "@/modules/organizations/context";
-import { canRemoveAdminAssignment } from "@/modules/organizations/governance";
+import { canRemoveAdminAssignment, canRemoveMember } from "@/modules/organizations/governance";
 import {
   buildAppBaseUrl,
   sendInvitationEmail,
@@ -483,6 +483,168 @@ export async function removeMemberRoleAction(
   revalidatePath(`/org/${ctx.org.slug}/settings`);
   revalidatePath(`/org/${ctx.org.slug}/units`);
   return { success: "Role removed." };
+}
+
+const memberStatusSchema = z.object({
+  orgSlug: z.string().min(1),
+  membershipId: z.string().uuid(),
+  status: z.enum(["active", "alumni", "suspended"]),
+});
+
+const removeMemberSchema = z.object({
+  orgSlug: z.string().min(1),
+  membershipId: z.string().uuid(),
+});
+
+async function checkMemberRemovalGuard(
+  ctx: NonNullable<Awaited<ReturnType<typeof loadOrgWorkspace>>>,
+  membershipId: string
+): Promise<{ ok: true; targetUserId: string; targetEmail: string } | { ok: false; error: string }> {
+  const { data: target } = await ctx.supabase
+    .from("org_memberships")
+    .select("id, user_id, status, profiles(email)")
+    .eq("org_id", ctx.org.id)
+    .eq("id", membershipId)
+    .maybeSingle();
+
+  if (!target) {
+    return { ok: false, error: "Member not found in this organization." };
+  }
+
+  const { data: activeAdminAssignments } = await ctx.supabase
+    .from("member_role_assignments")
+    .select("membership_id, org_memberships!inner(status), roles!inner(is_admin)")
+    .eq("org_id", ctx.org.id)
+    .eq("org_memberships.status", "active")
+    .eq("roles.is_admin", true);
+
+  const activeAdminMemberIds = new Set(
+    (activeAdminAssignments ?? []).map((row) => row.membership_id)
+  );
+
+  const guard = canRemoveMember({
+    isSelf: target.user_id === ctx.user.id,
+    targetIsActiveAdmin: target.status === "active" && activeAdminMemberIds.has(target.id),
+    totalActiveAdminMembers: activeAdminMemberIds.size,
+  });
+
+  if (!guard.allowed) {
+    return { ok: false, error: guard.reason ?? "Cannot modify this member." };
+  }
+
+  const profile = target.profiles as { email?: string } | null;
+  return { ok: true, targetUserId: target.user_id, targetEmail: profile?.email ?? "" };
+}
+
+export async function updateMemberStatusAction(
+  _prev: MemberActionState,
+  formData: FormData
+): Promise<MemberActionState> {
+  const parsed = memberStatusSchema.safeParse({
+    orgSlug: formData.get("orgSlug"),
+    membershipId: formData.get("membershipId"),
+    status: formData.get("status"),
+  });
+
+  if (!parsed.success) {
+    return { error: "Invalid member status update." };
+  }
+
+  const ctx = await loadOrgWorkspace(parsed.data.orgSlug);
+  if (!ctx) return { error: "Workspace not found or unauthorized." };
+
+  const { data: canManage } = await ctx.supabase.rpc("has_org_permission", {
+    target_org_id: ctx.org.id,
+    perm_key: "member.manage",
+  });
+  if (!canManage) return { error: "You do not have permission to manage members." };
+
+  if (parsed.data.status !== "active") {
+    const check = await checkMemberRemovalGuard(ctx, parsed.data.membershipId);
+    if (!check.ok) return { error: check.error };
+  }
+
+  const { error } = await ctx.supabase
+    .from("org_memberships")
+    .update({
+      status: parsed.data.status,
+      left_at: parsed.data.status === "active" ? null : new Date().toISOString(),
+    })
+    .eq("org_id", ctx.org.id)
+    .eq("id", parsed.data.membershipId);
+
+  if (error) return { error: error.message };
+
+  await ctx.supabase.from("audit_logs").insert({
+    org_id: ctx.org.id,
+    actor_user_id: ctx.user.id,
+    action: "member.status_updated",
+    entity_type: "org_membership",
+    entity_id: parsed.data.membershipId,
+    metadata: { status: parsed.data.status },
+  });
+
+  revalidatePath(`/org/${ctx.org.slug}/members`);
+  revalidatePath(`/org/${ctx.org.slug}/dashboard`);
+  revalidatePath(`/org/${ctx.org.slug}/chat`);
+  return {
+    success:
+      parsed.data.status === "active"
+        ? "Member reactivated."
+        : parsed.data.status === "alumni"
+          ? "Member moved to Alumni (history preserved, write access revoked)."
+          : "Member suspended (access immediately revoked).",
+  };
+}
+
+export async function removeMemberAction(
+  _prev: MemberActionState,
+  formData: FormData
+): Promise<MemberActionState> {
+  const parsed = removeMemberSchema.safeParse({
+    orgSlug: formData.get("orgSlug"),
+    membershipId: formData.get("membershipId"),
+  });
+
+  if (!parsed.success) {
+    return { error: "Invalid member identifier." };
+  }
+
+  const ctx = await loadOrgWorkspace(parsed.data.orgSlug);
+  if (!ctx) return { error: "Workspace not found or unauthorized." };
+
+  const { data: canManage } = await ctx.supabase.rpc("has_org_permission", {
+    target_org_id: ctx.org.id,
+    perm_key: "member.manage",
+  });
+  if (!canManage) return { error: "You do not have permission to remove members." };
+
+  const check = await checkMemberRemovalGuard(ctx, parsed.data.membershipId);
+  if (!check.ok) return { error: check.error };
+
+  const { error } = await ctx.supabase
+    .from("org_memberships")
+    .delete()
+    .eq("org_id", ctx.org.id)
+    .eq("id", parsed.data.membershipId);
+
+  if (error) return { error: error.message };
+
+  await ctx.supabase.from("audit_logs").insert({
+    org_id: ctx.org.id,
+    actor_user_id: ctx.user.id,
+    action: "member.removed",
+    entity_type: "org_membership",
+    entity_id: parsed.data.membershipId,
+    metadata: { removed_user_id: check.targetUserId, email: check.targetEmail },
+  });
+
+  revalidatePath(`/org/${ctx.org.slug}/members`);
+  revalidatePath(`/org/${ctx.org.slug}/dashboard`);
+  revalidatePath(`/org/${ctx.org.slug}/settings`);
+  revalidatePath(`/org/${ctx.org.slug}/tasks`);
+  revalidatePath(`/org/${ctx.org.slug}/chat`);
+  return { success: "Member removed from organization." };
 }
 
 export async function transferOrgManagerAction(

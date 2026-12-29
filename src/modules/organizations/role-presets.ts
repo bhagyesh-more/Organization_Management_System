@@ -26,6 +26,10 @@ export const ROLE_PRESETS: readonly RolePresetDefinition[] = [
       { key: "contribution.verify", scope: "org" },
       { key: "handover.manage", scope: "org" },
       { key: "report.read", scope: "org" },
+      { key: "chat.read", scope: "org" },
+      { key: "chat.send", scope: "org" },
+      { key: "chat.create_group", scope: "org" },
+      { key: "chat.moderate", scope: "org" },
     ],
   },
   {
@@ -46,6 +50,10 @@ export const ROLE_PRESETS: readonly RolePresetDefinition[] = [
       { key: "contribution.verify", scope: "unit" },
       { key: "handover.manage", scope: "unit" },
       { key: "report.read", scope: "unit" },
+      { key: "chat.read", scope: "org" },
+      { key: "chat.send", scope: "org" },
+      { key: "chat.create_group", scope: "org" },
+      { key: "chat.moderate", scope: "unit" },
     ],
   },
   {
@@ -63,6 +71,10 @@ export const ROLE_PRESETS: readonly RolePresetDefinition[] = [
       { key: "handover.signoff", scope: "org" },
       { key: "contribution.submit", scope: "org" },
       { key: "report.read", scope: "org" },
+      { key: "chat.read", scope: "org" },
+      { key: "chat.send", scope: "org" },
+      { key: "chat.create_group", scope: "org" },
+      { key: "chat.moderate", scope: "org" },
     ],
   },
   {
@@ -81,6 +93,9 @@ export const ROLE_PRESETS: readonly RolePresetDefinition[] = [
       { key: "contribution.submit", scope: "org" },
       { key: "publish.approve", scope: "unit" },
       { key: "report.read", scope: "unit" },
+      { key: "chat.read", scope: "org" },
+      { key: "chat.send", scope: "org" },
+      { key: "chat.create_group", scope: "org" },
     ],
   },
   {
@@ -93,6 +108,9 @@ export const ROLE_PRESETS: readonly RolePresetDefinition[] = [
       { key: "task.update_own", scope: "org" },
       { key: "doc.read", scope: "org" },
       { key: "contribution.submit", scope: "org" },
+      { key: "chat.read", scope: "org" },
+      { key: "chat.send", scope: "org" },
+      { key: "chat.create_group", scope: "org" },
     ],
   },
   {
@@ -105,6 +123,7 @@ export const ROLE_PRESETS: readonly RolePresetDefinition[] = [
       { key: "doc.read", scope: "org" },
       { key: "report.read", scope: "org" },
       { key: "audit.read", scope: "org" },
+      { key: "chat.read", scope: "org" },
     ],
   },
 ];

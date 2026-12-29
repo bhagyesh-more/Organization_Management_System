@@ -28,6 +28,7 @@ const CATEGORY_ORDER: PermissionMeta["category"][] = [
   "Memory & Decisions",
   "Contributions & Handovers",
   "Reports, Publishing & Audit",
+  "Communication & Chat",
 ];
 
 export function CreateRoleForm({ orgSlug }: { orgSlug: string }) {
@@ -278,7 +279,7 @@ export function RolePermissionsEditor({
             Select a role below, then choose <strong>Off</strong>,{" "}
             <strong className="text-blue-700">Unit</strong> (assigned chapter/team only), or{" "}
             <strong className="text-emerald-700">Org</strong> (all chapters/teams). Admin/manager
-            roles always hold all 25 permissions automatically.
+            roles always hold all {PERMISSION_KEYS.length} permissions automatically.
           </p>
         </div>
         <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
