@@ -54,4 +54,28 @@ describe("AI provider adapter", () => {
     expect(result.answer).not.toContain("AI_PROVIDER=none");
     expect(result.answer).toContain("Gemini is enabled");
   });
+
+  it("falls back to next Gemini model on HTTP 404 and sends API key via header", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("model not found", { status: 404 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: "Hello from Gemini fallback!" }] } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+
+    const provider = new GeminiCitationProvider("secret-key", "retired-model");
+    const result = await provider.answerFromSources("hi", []);
+
+    expect(result.mode).toBe("llm");
+    expect(result.answer).toBe("Hello from Gemini fallback!");
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const [firstUrl, firstInit] = fetchSpy.mock.calls[0]!;
+    expect(String(firstUrl)).not.toContain("secret-key");
+    expect((firstInit?.headers as Record<string, string>)["x-goog-api-key"]).toBe("secret-key");
+  });
 });

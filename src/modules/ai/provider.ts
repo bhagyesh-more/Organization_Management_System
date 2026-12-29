@@ -129,12 +129,18 @@ export class ExtractiveRetrievalProvider implements AiProvider {
  * platform how-to help, and RLS-filtered Memory document excerpts.
  * Read-only: never claims to create, delete, or assign records.
  */
+const DEFAULT_GEMINI_MODELS = [
+  "gemini-3.5-flash",
+  "gemini-flash-latest",
+  "gemini-3.1-flash-lite-preview",
+] as const;
+
 export class GeminiCitationProvider implements AiProvider {
   readonly name = "gemini";
 
   constructor(
     private readonly apiKey: string,
-    private readonly model: string = "gemini-2.5-flash"
+    private readonly model: string = DEFAULT_GEMINI_MODELS[0]
   ) {}
 
   async answerFromSources(
@@ -184,40 +190,70 @@ export class GeminiCitationProvider implements AiProvider {
 
     const contents = [...trimmedHistory, { role: "user", parts: [{ text: question }] }];
 
-    try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemInstruction }] },
-            contents,
-            generationConfig: { maxOutputTokens: 600, temperature: 0.35 },
-          }),
-        }
-      );
+    const candidateModels = Array.from(
+      new Set([this.model, ...DEFAULT_GEMINI_MODELS].map((m) => m.trim()).filter(Boolean))
+    );
 
-      if (!response.ok) {
-        const errBody = await response.text().catch(() => "");
+    try {
+      let lastStatus = 0;
+      let lastErrBody = "";
+      let activeModel = candidateModels[0] ?? DEFAULT_GEMINI_MODELS[0];
+      let data: {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      } | null = null;
+
+      for (const modelId of candidateModels) {
+        activeModel = modelId;
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": this.apiKey,
+            },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemInstruction }] },
+              contents,
+              generationConfig: { maxOutputTokens: 600, temperature: 0.35 },
+            }),
+          }
+        );
+
+        if (response.ok) {
+          data = (await response.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          break;
+        }
+
+        lastStatus = response.status;
+        lastErrBody = await response.text().catch(() => "");
+
+        // Only try the next fallback model when this model ID is unavailable / retired (404).
+        if (response.status !== 404) {
+          break;
+        }
+      }
+
+      if (!data) {
         const reason =
-          response.status === 400 || response.status === 403
+          lastStatus === 400 || lastStatus === 403
             ? "Check AI_API_KEY permissions and validity in Vercel."
-            : response.status === 429
-              ? "Rate limit reached — please try again shortly."
-              : `HTTP ${response.status}`;
+            : lastStatus === 404
+              ? `No supported Gemini model was available (tried: ${candidateModels.join(", ")}). Set AI_MODEL in Vercel to an active model ID.`
+              : lastStatus === 429
+                ? "Rate limit reached — please try again shortly."
+                : `HTTP ${lastStatus}`;
         return {
           mode: "llm_error",
           provider: this.name,
           answer: `Gemini is enabled, but the request could not be completed (${reason}).`,
           sources,
-          note: `Gemini API returned ${response.status}${errBody ? ` (${errBody.slice(0, 120).replace(/\s+/g, " ")})` : ""}.`,
+          note: `Gemini API returned ${lastStatus} for ${activeModel}${lastErrBody ? ` (${lastErrBody.slice(0, 120).replace(/\s+/g, " ")})` : ""}.`,
         };
       }
 
-      const data = (await response.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
       const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
 
       if (!text) {
@@ -237,8 +273,8 @@ export class GeminiCitationProvider implements AiProvider {
         sources,
         note:
           sources.length > 0
-            ? "Answered by Gemini using live workspace stats and RLS-filtered Memory excerpts. Read-only."
-            : "Answered by Gemini using live workspace stats and platform knowledge. Read-only.",
+            ? `Answered by Gemini (${activeModel}) using live workspace stats and RLS-filtered Memory excerpts. Read-only.`
+            : `Answered by Gemini (${activeModel}) using live workspace stats and platform knowledge. Read-only.`,
       };
     } catch (err) {
       return {
@@ -257,9 +293,10 @@ export function getAiProvider(
 ): AiProvider {
   const provider = env.AI_PROVIDER?.trim().toLowerCase();
   const key = env.AI_API_KEY?.trim();
+  const model = env.AI_MODEL?.trim() || DEFAULT_GEMINI_MODELS[0];
 
   if (provider === "gemini" && key) {
-    return new GeminiCitationProvider(key);
+    return new GeminiCitationProvider(key, model);
   }
 
   return new ExtractiveRetrievalProvider();
