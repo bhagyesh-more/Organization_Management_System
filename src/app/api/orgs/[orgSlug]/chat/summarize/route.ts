@@ -64,7 +64,7 @@ export async function POST(
       .limit(50),
     supabase
       .from("org_memberships")
-      .select("user_id, profiles(full_name, email)")
+      .select("user_id")
       .eq("org_id", org.id),
   ]);
 
@@ -85,9 +85,19 @@ export async function POST(
     });
   }
 
+  const summaryUserIds = (members ?? []).map((m) => m.user_id);
+  const { data: summaryProfiles } =
+    summaryUserIds.length > 0
+      ? await supabase
+          .from("profiles")
+          .select("id, full_name, email")
+          .in("id", summaryUserIds)
+      : { data: [] as Array<{ id: string; full_name: string; email: string }> };
+  const summaryProfileMap = new Map((summaryProfiles ?? []).map((p) => [p.id, p]));
+
   const nameMap = new Map<string, string>();
   for (const m of members ?? []) {
-    const p = m.profiles as { full_name?: string; email?: string } | null;
+    const p = summaryProfileMap.get(m.user_id);
     nameMap.set(m.user_id, p?.full_name?.trim() || p?.email?.split("@")[0] || "Member");
   }
 
