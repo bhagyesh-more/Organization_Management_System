@@ -115,6 +115,423 @@ export type Database = {
           },
         ]
       }
+      chat_channel_members: {
+        Row: {
+          channel_id: string
+          id: string
+          joined_at: string
+          last_read_at: string
+          membership_id: string
+          muted: boolean
+          org_id: string
+          role: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel_id: string
+          id?: string
+          joined_at?: string
+          last_read_at?: string
+          membership_id: string
+          muted?: boolean
+          org_id: string
+          role?: string
+          user_id: string
+        }
+        Update: {
+          channel_id?: string
+          id?: string
+          joined_at?: string
+          last_read_at?: string
+          membership_id?: string
+          muted?: boolean
+          org_id?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_channel_members_org_id_channel_id_fkey"
+            columns: ["org_id", "channel_id"]
+            isOneToOne: false
+            referencedRelation: "chat_channels"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "chat_channel_members_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_channel_members_org_id_membership_id_fkey"
+            columns: ["org_id", "membership_id"]
+            isOneToOne: false
+            referencedRelation: "org_memberships"
+            referencedColumns: ["org_id", "id"]
+          },
+        ]
+      }
+      chat_channels: {
+        Row: {
+          created_at: string
+          created_by_user_id: string | null
+          description: string
+          dm_pair_key: string | null
+          id: string
+          is_archived: boolean
+          is_read_only: boolean
+          kind: Database["public"]["Enums"]["chat_channel_kind"]
+          last_message_at: string | null
+          name: string
+          org_id: string
+          project_id: string | null
+          slug: string | null
+          unit_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by_user_id?: string | null
+          description?: string
+          dm_pair_key?: string | null
+          id?: string
+          is_archived?: boolean
+          is_read_only?: boolean
+          kind: Database["public"]["Enums"]["chat_channel_kind"]
+          last_message_at?: string | null
+          name: string
+          org_id: string
+          project_id?: string | null
+          slug?: string | null
+          unit_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by_user_id?: string | null
+          description?: string
+          dm_pair_key?: string | null
+          id?: string
+          is_archived?: boolean
+          is_read_only?: boolean
+          kind?: Database["public"]["Enums"]["chat_channel_kind"]
+          last_message_at?: string | null
+          name?: string
+          org_id?: string
+          project_id?: string | null
+          slug?: string | null
+          unit_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_channels_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_channels_org_id_project_id_fkey"
+            columns: ["org_id", "project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "chat_channels_org_id_unit_id_fkey"
+            columns: ["org_id", "unit_id"]
+            isOneToOne: false
+            referencedRelation: "org_units"
+            referencedColumns: ["org_id", "id"]
+          },
+        ]
+      }
+      chat_message_reactions: {
+        Row: {
+          channel_id: string
+          created_at: string
+          emoji: string
+          id: string
+          message_id: string
+          org_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel_id: string
+          created_at?: string
+          emoji: string
+          id?: string
+          message_id: string
+          org_id: string
+          user_id: string
+        }
+        Update: {
+          channel_id?: string
+          created_at?: string
+          emoji?: string
+          id?: string
+          message_id?: string
+          org_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_message_reactions_org_id_channel_id_fkey"
+            columns: ["org_id", "channel_id"]
+            isOneToOne: false
+            referencedRelation: "chat_channels"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "chat_message_reactions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_message_reactions_org_id_message_id_fkey"
+            columns: ["org_id", "message_id"]
+            isOneToOne: false
+            referencedRelation: "chat_messages"
+            referencedColumns: ["org_id", "id"]
+          },
+        ]
+      }
+      chat_messages: {
+        Row: {
+          attachment_mime: string | null
+          attachment_name: string | null
+          attachment_path: string | null
+          attachment_size: number | null
+          body: string
+          channel_id: string
+          created_at: string
+          deleted_at: string | null
+          edited_at: string | null
+          id: string
+          linked_doc_id: string | null
+          linked_task_id: string | null
+          mentioned_user_ids: string[]
+          org_id: string
+          pinned_at: string | null
+          pinned_by_user_id: string | null
+          reply_to_message_id: string | null
+          search_vector: unknown
+          sender_membership_id: string | null
+          sender_user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attachment_mime?: string | null
+          attachment_name?: string | null
+          attachment_path?: string | null
+          attachment_size?: number | null
+          body?: string
+          channel_id: string
+          created_at?: string
+          deleted_at?: string | null
+          edited_at?: string | null
+          id?: string
+          linked_doc_id?: string | null
+          linked_task_id?: string | null
+          mentioned_user_ids?: string[]
+          org_id: string
+          pinned_at?: string | null
+          pinned_by_user_id?: string | null
+          reply_to_message_id?: string | null
+          search_vector?: never
+          sender_membership_id?: string | null
+          sender_user_id: string
+        }
+        Update: {
+          attachment_mime?: string | null
+          attachment_name?: string | null
+          attachment_path?: string | null
+          attachment_size?: number | null
+          body?: string
+          channel_id?: string
+          created_at?: string
+          deleted_at?: string | null
+          edited_at?: string | null
+          id?: string
+          linked_doc_id?: string | null
+          linked_task_id?: string | null
+          mentioned_user_ids?: string[]
+          org_id?: string
+          pinned_at?: string | null
+          pinned_by_user_id?: string | null
+          reply_to_message_id?: string | null
+          search_vector?: never
+          sender_membership_id?: string | null
+          sender_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_messages_org_id_channel_id_fkey"
+            columns: ["org_id", "channel_id"]
+            isOneToOne: false
+            referencedRelation: "chat_channels"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "chat_messages_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_org_id_linked_doc_id_fkey"
+            columns: ["org_id", "linked_doc_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "chat_messages_org_id_linked_task_id_fkey"
+            columns: ["org_id", "linked_task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "chat_messages_org_id_reply_to_message_id_fkey"
+            columns: ["org_id", "reply_to_message_id"]
+            isOneToOne: false
+            referencedRelation: "chat_messages"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "chat_messages_org_id_sender_membership_id_fkey"
+            columns: ["org_id", "sender_membership_id"]
+            isOneToOne: false
+            referencedRelation: "org_memberships"
+            referencedColumns: ["org_id", "id"]
+          },
+        ]
+      }
+      chat_poll_votes: {
+        Row: {
+          channel_id: string
+          created_at: string
+          id: string
+          option_id: string
+          org_id: string
+          poll_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel_id: string
+          created_at?: string
+          id?: string
+          option_id: string
+          org_id: string
+          poll_id: string
+          user_id: string
+        }
+        Update: {
+          channel_id?: string
+          created_at?: string
+          id?: string
+          option_id?: string
+          org_id?: string
+          poll_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_poll_votes_org_id_channel_id_fkey"
+            columns: ["org_id", "channel_id"]
+            isOneToOne: false
+            referencedRelation: "chat_channels"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "chat_poll_votes_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_poll_votes_org_id_poll_id_fkey"
+            columns: ["org_id", "poll_id"]
+            isOneToOne: false
+            referencedRelation: "chat_polls"
+            referencedColumns: ["org_id", "id"]
+          },
+        ]
+      }
+      chat_polls: {
+        Row: {
+          allow_multiple: boolean
+          channel_id: string
+          closed_at: string | null
+          created_at: string
+          created_by_user_id: string | null
+          id: string
+          message_id: string
+          options: NonNullable<Json>
+          org_id: string
+          question: string
+        }
+        ComputedFields: never
+        Insert: {
+          allow_multiple?: boolean
+          channel_id: string
+          closed_at?: string | null
+          created_at?: string
+          created_by_user_id?: string | null
+          id?: string
+          message_id: string
+          options: NonNullable<Json>
+          org_id: string
+          question: string
+        }
+        Update: {
+          allow_multiple?: boolean
+          channel_id?: string
+          closed_at?: string | null
+          created_at?: string
+          created_by_user_id?: string | null
+          id?: string
+          message_id?: string
+          options?: NonNullable<Json>
+          org_id?: string
+          question?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_polls_org_id_channel_id_fkey"
+            columns: ["org_id", "channel_id"]
+            isOneToOne: false
+            referencedRelation: "chat_channels"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "chat_polls_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_polls_org_id_message_id_fkey"
+            columns: ["org_id", "message_id"]
+            isOneToOne: false
+            referencedRelation: "chat_messages"
+            referencedColumns: ["org_id", "id"]
+          },
+        ]
+      }
       contribution_categories: {
         Row: {
           id: string
@@ -2091,6 +2508,31 @@ export type Database = {
         }
         Returns: string
       }
+      can_access_chat_channel: {
+        Args: { target_channel_id: string }
+        Returns: boolean
+      }
+      can_moderate_chat_channel: {
+        Args: { target_channel_id: string }
+        Returns: boolean
+      }
+      can_post_chat_channel: {
+        Args: { target_channel_id: string }
+        Returns: boolean
+      }
+      create_group_chat_channel: {
+        Args: {
+          channel_description: string
+          channel_name: string
+          member_membership_ids: string[]
+          target_org_id: string
+        }
+        Returns: string
+      }
+      ensure_org_chat_channels: {
+        Args: { target_org_id: string }
+        Returns: undefined
+      }
       get_my_organizations: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -2102,6 +2544,25 @@ export type Database = {
           slug: string
           template_key: string
           title: string
+        }[]
+      }
+      get_or_create_dm_channel: {
+        Args: { other_membership_id: string; target_org_id: string }
+        Returns: string
+      }
+      get_or_create_project_chat_channel: {
+        Args: { target_org_id: string; target_project_id: string }
+        Returns: string
+      }
+      get_org_chat_total_unread: {
+        Args: { target_org_id: string }
+        Returns: number
+      }
+      get_org_chat_unread_counts: {
+        Args: { target_org_id: string }
+        Returns: {
+          channel_id: string
+          unread_count: number
         }[]
       }
       get_org_invitation_preview: {
@@ -2186,6 +2647,13 @@ export type Database = {
         | "balanced"
         | "stretched"
         | "unavailable"
+      chat_channel_kind:
+        | "org_general"
+        | "org_announcements"
+        | "unit"
+        | "project"
+        | "group"
+        | "dm"
       content_visibility:
         | "public_publishable"
         | "org_members"
@@ -2338,6 +2806,14 @@ export const Constants = {
         "balanced",
         "stretched",
         "unavailable",
+      ],
+      chat_channel_kind: [
+        "org_general",
+        "org_announcements",
+        "unit",
+        "project",
+        "group",
+        "dm",
       ],
       content_visibility: [
         "public_publishable",
