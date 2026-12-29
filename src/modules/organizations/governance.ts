@@ -88,3 +88,25 @@ export function canDeleteRole(params: {
   }
   return { allowed: true };
 }
+
+export function canRemoveMember(params: {
+  isSelf: boolean;
+  targetIsActiveAdmin: boolean;
+  totalActiveAdminMembers: number;
+}): { allowed: boolean; reason?: string } {
+  if (params.isSelf) {
+    return {
+      allowed: false,
+      reason:
+        "You cannot remove or deactivate yourself. Use Transfer Organization Manager to step down instead.",
+    };
+  }
+  if (params.targetIsActiveAdmin && params.totalActiveAdminMembers <= 1) {
+    return {
+      allowed: false,
+      reason:
+        "Cannot remove or deactivate the last active Organization Manager. Promote another manager first.",
+    };
+  }
+  return { allowed: true };
+}

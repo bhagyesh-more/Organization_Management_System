@@ -3,6 +3,7 @@ import {
   canCreateOrganization,
   canDeleteRole,
   canRemoveAdminAssignment,
+  canRemoveMember,
   parseEmailList,
 } from "./governance";
 
@@ -73,6 +74,36 @@ describe("canDeleteRole", () => {
   it("allows deleting unused custom non-admin roles", () => {
     expect(
       canDeleteRole({ isSystem: false, isAdmin: false, assignmentCount: 0, totalAdminRoles: 1 })
+        .allowed
+    ).toBe(true);
+  });
+});
+
+describe("canRemoveMember", () => {
+  it("blocks removing yourself", () => {
+    expect(
+      canRemoveMember({ isSelf: true, targetIsActiveAdmin: false, totalActiveAdminMembers: 2 })
+        .allowed
+    ).toBe(false);
+  });
+
+  it("blocks removing the last active Organization Manager", () => {
+    expect(
+      canRemoveMember({ isSelf: false, targetIsActiveAdmin: true, totalActiveAdminMembers: 1 })
+        .allowed
+    ).toBe(false);
+  });
+
+  it("allows removing a co-manager when another active manager remains", () => {
+    expect(
+      canRemoveMember({ isSelf: false, targetIsActiveAdmin: true, totalActiveAdminMembers: 2 })
+        .allowed
+    ).toBe(true);
+  });
+
+  it("allows removing regular members", () => {
+    expect(
+      canRemoveMember({ isSelf: false, targetIsActiveAdmin: false, totalActiveAdminMembers: 1 })
         .allowed
     ).toBe(true);
   });

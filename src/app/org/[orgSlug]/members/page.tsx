@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
 import { loadOrgWorkspace } from "@/modules/organizations/context";
-import { canRemoveAdminAssignment } from "@/modules/organizations/governance";
+import { canRemoveAdminAssignment, canRemoveMember } from "@/modules/organizations/governance";
 import {
   AssignRoleForm,
   InviteMemberForm,
+  MemberStatusSelect,
+  RemoveMemberButton,
   RemoveRoleButton,
   ResendInviteButton,
   RevokeInviteButton,
@@ -100,6 +102,7 @@ export default async function MembersPage({
     Array<{ id: string; role_id: string; unit_id: string | null }>
   >();
   let totalActiveAdminAssignments = 0;
+  const activeAdminMemberIds = new Set<string>();
 
   for (const row of assignments ?? []) {
     const list = assignmentsByMember.get(row.membership_id) ?? [];
@@ -109,6 +112,7 @@ export default async function MembersPage({
     const role = roleMap.get(row.role_id);
     if (role?.is_admin && activeMembershipIds.has(row.membership_id)) {
       totalActiveAdminAssignments += 1;
+      activeAdminMemberIds.add(row.membership_id);
     }
   }
 
@@ -171,6 +175,7 @@ export default async function MembersPage({
               <th className="px-4 py-3 font-medium">Lifecycle</th>
               <th className="px-4 py-3 font-medium">Availability</th>
               <th className="px-4 py-3 font-medium">Joined</th>
+              {canManage ? <th className="px-4 py-3 text-right font-medium">Actions</th> : null}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -178,6 +183,12 @@ export default async function MembersPage({
               const profile = profileMap.get(m.user_id);
               const badge = AVAILABILITY_BADGE[m.availability] ?? AVAILABILITY_BADGE.balanced;
               const memberRoles = assignmentsByMember.get(m.id) ?? [];
+              const displayName = profile?.full_name || profile?.email || "Member";
+              const memberRemoveGuard = canRemoveMember({
+                isSelf: m.user_id === ctx.user.id,
+                targetIsActiveAdmin: m.status === "active" && activeAdminMemberIds.has(m.id),
+                totalActiveAdminMembers: activeAdminMemberIds.size,
+              });
               return (
                 <tr key={m.id}>
                   <td className="px-4 py-3">
@@ -226,7 +237,20 @@ export default async function MembersPage({
                       </div>
                     )}
                   </td>
-                  <td className="px-4 py-3 capitalize text-slate-700">{m.status}</td>
+                  <td className="px-4 py-3 capitalize text-slate-700">
+                    {canManage ? (
+                      <MemberStatusSelect
+                        orgSlug={ctx.org.slug}
+                        membershipId={m.id}
+                        currentStatus={m.status}
+                        memberName={displayName}
+                        disabled={!memberRemoveGuard.allowed && m.status === "active"}
+                        disabledReason={memberRemoveGuard.reason}
+                      />
+                    ) : (
+                      m.status
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <span
                       className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${badge}`}
@@ -237,6 +261,18 @@ export default async function MembersPage({
                   <td className="px-4 py-3 text-xs text-slate-500">
                     {m.joined_at.slice(0, 10)}
                   </td>
+                  {canManage ? (
+                    <td className="px-4 py-3 text-right">
+                      <RemoveMemberButton
+                        orgSlug={ctx.org.slug}
+                        orgName={ctx.org.name}
+                        membershipId={m.id}
+                        memberName={displayName}
+                        disabled={!memberRemoveGuard.allowed}
+                        disabledReason={memberRemoveGuard.reason}
+                      />
+                    </td>
+                  ) : null}
                 </tr>
               );
             })}

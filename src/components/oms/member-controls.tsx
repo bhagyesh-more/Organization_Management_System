@@ -1,18 +1,20 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import {
   acceptInvitationAction,
   assignMemberRoleAction,
   createInvitationAction,
+  removeMemberAction,
   removeMemberRoleAction,
   resendInvitationAction,
   revokeInvitationAction,
   transferOrgManagerAction,
+  updateMemberStatusAction,
   updateMyAvailabilityAction,
   type MemberActionState,
 } from "@/modules/members/actions";
-import { AlertCircle, CheckCircle2, Loader2, ShieldCheck, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, ShieldCheck, Trash2, X } from "lucide-react";
 
 const EMPTY: MemberActionState = {};
 
@@ -433,5 +435,164 @@ export function AvailabilityForm({
       {state.error ? <span className="w-full text-xs text-red-700">{state.error}</span> : null}
       {state.success ? <span className="w-full text-xs text-emerald-700">{state.success}</span> : null}
     </form>
+  );
+}
+
+export function MemberStatusSelect({
+  orgSlug,
+  membershipId,
+  currentStatus,
+  memberName,
+  disabled,
+  disabledReason,
+}: {
+  orgSlug: string;
+  membershipId: string;
+  currentStatus: "active" | "alumni" | "suspended" | "invited";
+  memberName: string;
+  disabled?: boolean;
+  disabledReason?: string;
+}) {
+  const [state, action, pending] = useActionState(updateMemberStatusAction, EMPTY);
+
+  return (
+    <div className="inline-flex flex-col gap-1">
+      <form action={action} className="inline-flex items-center gap-1.5">
+        <input type="hidden" name="orgSlug" value={orgSlug} />
+        <input type="hidden" name="membershipId" value={membershipId} />
+        <select
+          name="status"
+          defaultValue={currentStatus === "invited" ? "active" : currentStatus}
+          disabled={pending || disabled}
+          title={disabled ? disabledReason : `Update status for ${memberName}`}
+          aria-label={`Status for ${memberName}`}
+          onChange={(e) => e.currentTarget.form?.requestSubmit()}
+          className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium capitalize text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <option value="active">Active</option>
+          <option value="alumni">Alumni</option>
+          <option value="suspended">Suspended</option>
+        </select>
+        {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" /> : null}
+      </form>
+      {state.error ? (
+        <span className="max-w-44 text-[10px] text-red-700" role="alert">
+          {state.error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+export function RemoveMemberButton({
+  orgSlug,
+  orgName,
+  membershipId,
+  memberName,
+  disabled,
+  disabledReason,
+}: {
+  orgSlug: string;
+  orgName: string;
+  membershipId: string;
+  memberName: string;
+  disabled?: boolean;
+  disabledReason?: string;
+}) {
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [state, action, pending] = useActionState(removeMemberAction, EMPTY);
+
+  useEffect(() => {
+    if (state.success) setConfirmOpen(false);
+  }, [state.success]);
+
+  useEffect(() => {
+    if (!confirmOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setConfirmOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmOpen]);
+
+  return (
+    <>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setConfirmOpen(true)}
+        title={disabled ? disabledReason : `Remove ${memberName} from ${orgName}`}
+        aria-label={`Remove ${memberName}`}
+        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+        <span className="hidden sm:inline">Remove</span>
+      </button>
+
+      {confirmOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setConfirmOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">
+                  Remove {memberName}?
+                </h3>
+                <p className="mt-1 text-xs text-slate-600">
+                  <strong>{memberName}</strong> will be immediately removed from{" "}
+                  <strong>{orgName}</strong> and lose access to tasks, documents, and chat
+                  channels. Their role assignments and group chat memberships will be cleared;
+                  historical tasks, contributions, and audit logs remain preserved.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmOpen(false)}
+                aria-label="Close confirmation"
+                className="rounded-lg border border-slate-200 p-1 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {state.error ? (
+              <p
+                role="alert"
+                className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+              >
+                {state.error}
+              </p>
+            ) : null}
+
+            <form action={action} className="mt-4 flex justify-end gap-2">
+              <input type="hidden" name="orgSlug" value={orgSlug} />
+              <input type="hidden" name="membershipId" value={membershipId} />
+              <button
+                type="button"
+                onClick={() => setConfirmOpen(false)}
+                className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={pending}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                Yes, remove member
+              </button>
+            </form>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
