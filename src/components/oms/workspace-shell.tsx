@@ -221,7 +221,7 @@ export function WorkspaceShell({
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 lg:flex-row">
       {/* Mobile sticky top bar */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur lg:hidden">
+      <header className="print:hidden sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur lg:hidden">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <button
             type="button"
@@ -268,18 +268,18 @@ export function WorkspaceShell({
       ) : null}
 
       {/* Desktop fixed sidebar */}
-      <aside className="hidden border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r">
+      <aside className="print:hidden hidden border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r">
         {renderSidebarContent()}
       </aside>
 
-      <main className="min-w-0 flex-1 px-4 py-5 pb-24 sm:px-6 sm:py-6 lg:px-10 lg:py-8">
+      <main className="min-w-0 flex-1 px-4 py-5 pb-24 sm:px-6 sm:py-6 lg:px-10 lg:py-8 print:p-0">
         {children}
       </main>
 
       {/* Mobile bottom quick navigation */}
       <nav
         aria-label="Quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden"
+        className="print:hidden fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden"
       >
         {mobileTabs.map((item) => {
           const Icon = item.icon;
