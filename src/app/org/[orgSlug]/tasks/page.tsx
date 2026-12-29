@@ -12,7 +12,13 @@ export default async function TasksPage({
   const ctx = await loadOrgWorkspace(orgSlug);
   if (!ctx) notFound();
 
-  const [{ data: tasks }, { data: projects }] = await Promise.all([
+  const [
+    { data: tasks },
+    { data: projects },
+    { data: assignees },
+    { data: memberships },
+    { data: canAssign },
+  ] = await Promise.all([
     ctx.supabase
       .from("tasks")
       .select("id, title, description, status_id, priority, due_at, completed_at, unit_id, project_id")
@@ -23,7 +29,44 @@ export default async function TasksPage({
       .select("id, title")
       .eq("org_id", ctx.org.id)
       .order("title", { ascending: true }),
+    ctx.supabase
+      .from("task_assignees")
+      .select("task_id, membership_id")
+      .eq("org_id", ctx.org.id),
+    ctx.supabase
+      .from("org_memberships")
+      .select("id, user_id, title")
+      .eq("org_id", ctx.org.id)
+      .eq("status", "active"),
+    ctx.supabase.rpc("has_org_permission", {
+      target_org_id: ctx.org.id,
+      perm_key: "task.assign",
+    }),
   ]);
+
+  const userIds = (memberships ?? []).map((m) => m.user_id);
+  const { data: profiles } =
+    userIds.length > 0
+      ? await ctx.supabase.from("profiles").select("id, full_name, email").in("id", userIds)
+      : { data: [] as Array<{ id: string; full_name: string; email: string }> };
+
+  const profileMap = new Map((profiles ?? []).map((p) => [p.id, p]));
+  const memberOptions = (memberships ?? []).map((m) => {
+    const p = profileMap.get(m.user_id);
+    return {
+      id: m.id,
+      label: p?.full_name || p?.email || m.title || "Member",
+    };
+  });
+  const memberLabelMap = new Map(memberOptions.map((m) => [m.id, m.label]));
+
+  const assigneesByTask = new Map<string, string[]>();
+  for (const row of assignees ?? []) {
+    const list = assigneesByTask.get(row.task_id) ?? [];
+    const label = memberLabelMap.get(row.membership_id);
+    if (label) list.push(label);
+    assigneesByTask.set(row.task_id, list);
+  }
 
   const statusMap = new Map(ctx.statuses.map((s) => [s.id, s]));
   const unitMap = new Map(ctx.units.map((u) => [u.id, u.name]));
@@ -48,6 +91,7 @@ export default async function TasksPage({
       dueAt: task.due_at,
       unitName: task.unit_id ? (unitMap.get(task.unit_id) ?? null) : null,
       projectTitle: task.project_id ? (projectMap.get(task.project_id) ?? null) : null,
+      assigneeNames: assigneesByTask.get(task.id) ?? [],
     };
   });
 
@@ -77,6 +121,7 @@ export default async function TasksPage({
         }))}
         units={ctx.units.map((u) => ({ id: u.id, name: u.name }))}
         projects={(projects ?? []).map((p) => ({ id: p.id, title: p.title }))}
+        members={canAssign ? memberOptions : []}
       />
     </div>
   );

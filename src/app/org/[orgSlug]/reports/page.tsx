@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { loadOrgWorkspace } from "@/modules/organizations/context";
+import { PrintButton } from "@/components/oms/print-button";
 import { summarizeWorkloadByUnit } from "@/modules/intelligence/workload";
 import { computeDeadlineHealth, type LifecycleCategory } from "@/modules/tasks/lifecycle";
 import { SopRunnerForm } from "@/components/oms/comms-client";
@@ -55,14 +56,17 @@ export default async function ReportsPage({
 
   return (
     <div className="space-y-6">
-      <header>
-        <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">
-          Module 5.11 · Non-Punitive Intelligence
-        </p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">Reports &amp; Operations</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Operational visibility across work, events, knowledge, and verified impact — never member rankings.
-        </p>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">
+            Module 5.11 · Non-Punitive Intelligence
+          </p>
+          <h1 className="mt-1 text-2xl font-bold text-slate-900">Reports &amp; Operations</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Operational visibility across work, events, knowledge, and verified impact — never member rankings.
+          </p>
+        </div>
+        <PrintButton />
       </header>
 
       <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">

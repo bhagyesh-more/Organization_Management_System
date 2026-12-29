@@ -3,10 +3,41 @@ export interface CitedSource {
   title: string;
   docType: string;
   visibility: string;
+  excerpt?: string;
+}
+
+export interface WorkspaceAssistantContext {
+  orgName: string;
+  orgSlug: string;
+  terminology: {
+    unitPlural: string;
+    memberPlural: string;
+    projectSingular: string;
+  };
+  stats: {
+    activeMembers: number;
+    unitsCount: number;
+    unitNames: string[];
+    roleNames: string[];
+    totalTasks: number;
+    activeTasks: number;
+    overdueTasks: number;
+    blockedTasks: number;
+    projectsCount: number;
+    eventsCount: number;
+    docsCount: number;
+    pendingInvitesCount: number;
+  };
+  userRoleLabel: string;
+}
+
+export interface AssistantMessageTurn {
+  role: "user" | "assistant";
+  content: string;
 }
 
 export interface AssistantAnswer {
-  mode: "disabled_extractive" | "llm";
+  mode: "disabled_extractive" | "llm" | "llm_error";
   provider: string;
   answer: string;
   sources: CitedSource[];
@@ -15,27 +46,67 @@ export interface AssistantAnswer {
 
 export interface AiProvider {
   readonly name: string;
-  answerFromSources(question: string, sources: CitedSource[]): Promise<AssistantAnswer>;
+  answerFromSources(
+    question: string,
+    sources: CitedSource[],
+    context?: WorkspaceAssistantContext,
+    history?: AssistantMessageTurn[]
+  ): Promise<AssistantAnswer>;
 }
 
+const OMS_HELP_GUIDE = [
+  "Platform quick guide:",
+  "- Create chapters/committees/teams: open Units/Committees page and pick unit type + optional parent group.",
+  "- Add roles & edit permissions: Settings -> Configured Roles (apply a preset or add a custom role), then Edit Role Permissions (Off / Unit / Org).",
+  "- Invite members: Members -> Invite a member (sends email via SMTP/Resend with backup link; recipient must sign in/up using exact invited email).",
+  "- Assign tasks: Tasks -> create task (can select assignee inline or open task detail -> Assigned Members -> Assign).",
+  "- Manage branding & dark mode: Settings -> Organization Logo & Brand; theme toggle in header/sidebar footer.",
+  "- Print to PDF: Reports -> Print / Save as PDF or Contributions -> Print Passport.",
+].join("\n");
+
 /**
- * Default non-AI provider used when AI_PROVIDER=none or no API key is configured.
- * Core workflows and cited document retrieval stay useful without paid AI keys.
+ * Default non-AI provider used ONLY when AI_PROVIDER=none or no API key is configured.
+ * Handles greetings, platform questions, workspace overview, and document matches cleanly.
  */
 export class ExtractiveRetrievalProvider implements AiProvider {
   readonly name = "none";
 
   async answerFromSources(
     question: string,
-    sources: CitedSource[]
+    sources: CitedSource[],
+    context?: WorkspaceAssistantContext
   ): Promise<AssistantAnswer> {
+    const q = question.trim().toLowerCase();
+
+    if (/^(hi|hello|hey|good\s+(morning|afternoon|evening)|namaste)\b/.test(q)) {
+      const orgLabel = context?.orgName ?? "your workspace";
+      return {
+        mode: "disabled_extractive",
+        provider: this.name,
+        answer: `Hello! I'm your assistant for ${orgLabel}. You can ask me about your workspace summary, how to invite members or assign tasks, or search authorized documents in Memory.`,
+        sources,
+        note: "Running in basic mode (AI_PROVIDER=none). Add AI_PROVIDER=gemini and AI_API_KEY for full conversational AI.",
+      };
+    }
+
     if (sources.length === 0) {
+      if (context && /(overview|summary|status|how many|stats|count|tasks|members|chapters|units|roles)/.test(q)) {
+        const s = context.stats;
+        return {
+          mode: "disabled_extractive",
+          provider: this.name,
+          answer: `${context.orgName} snapshot:\n• Active ${context.terminology.memberPlural.toLowerCase()}: ${s.activeMembers}\n• ${context.terminology.unitPlural}: ${s.unitsCount}${s.unitNames.length ? ` (${s.unitNames.slice(0, 6).join(", ")})` : ""}\n• Tasks: ${s.activeTasks} active (${s.overdueTasks} overdue, ${s.blockedTasks} blocked) out of ${s.totalTasks} total\n• Roles: ${s.roleNames.join(", ") || "Organization Manager"}\n• ${context.terminology.projectSingular}s: ${s.projectsCount} · Events: ${s.eventsCount} · Memory docs: ${s.docsCount}`,
+          sources: [],
+          note: "Running in basic mode (AI_PROVIDER=none). Enable Gemini for richer conversational answers.",
+        };
+      }
+
       return {
         mode: "disabled_extractive",
         provider: this.name,
         answer: `No authorized organization documents matched "${question}".`,
         sources: [],
-        note: "AI provider is disabled (AI_PROVIDER=none). Showing permission-filtered document matches only.",
+        note: "AI provider is disabled (AI_PROVIDER=none). Showing permission-filtered matches only.",
       };
     }
 
@@ -48,14 +119,15 @@ export class ExtractiveRetrievalProvider implements AiProvider {
       provider: this.name,
       answer: `Found ${sources.length} authorized source record(s) relevant to "${question}":\n${bulletList}\n\nOpen the linked records below to review exact decisions and notes.`,
       sources,
-      note: "AI provider is disabled (AI_PROVIDER=none). No records were modified. Configure AI_PROVIDER=gemini & AI_API_KEY to enable synthesized answers.",
+      note: "AI provider is disabled (AI_PROVIDER=none). No records were modified.",
     };
   }
 }
 
 /**
- * Optional Gemini REST adapter (read-only synthesis strictly grounded in
- * already-RLS-filtered source titles; falls back cleanly on error).
+ * Gemini REST adapter supporting natural conversation, live workspace context,
+ * platform how-to help, and RLS-filtered Memory document excerpts.
+ * Read-only: never claims to create, delete, or assign records.
  */
 export class GeminiCitationProvider implements AiProvider {
   readonly name = "gemini";
@@ -67,23 +139,50 @@ export class GeminiCitationProvider implements AiProvider {
 
   async answerFromSources(
     question: string,
-    sources: CitedSource[]
+    sources: CitedSource[],
+    context?: WorkspaceAssistantContext,
+    history: AssistantMessageTurn[] = []
   ): Promise<AssistantAnswer> {
-    if (sources.length === 0) {
-      return new ExtractiveRetrievalProvider().answerFromSources(question, sources);
-    }
+    const contextBlock = context
+      ? [
+          `Workspace: ${context.orgName} (/${context.orgSlug})`,
+          `User role context: ${context.userRoleLabel}`,
+          `Terminology: units="${context.terminology.unitPlural}", members="${context.terminology.memberPlural}", projects="${context.terminology.projectSingular}"`,
+          `Live counts: ${context.stats.activeMembers} active members, ${context.stats.unitsCount} units (${context.stats.unitNames.slice(0, 10).join(", ") || "none yet"}), ${context.stats.activeTasks} active tasks (${context.stats.overdueTasks} overdue, ${context.stats.blockedTasks} blocked, ${context.stats.totalTasks} total), ${context.stats.projectsCount} projects, ${context.stats.eventsCount} events, ${context.stats.docsCount} Memory docs, ${context.stats.pendingInvitesCount} pending invites.`,
+          `Roles configured: ${context.stats.roleNames.join(", ") || "Organization Manager"}`,
+        ].join("\n")
+      : "No workspace stats available.";
 
-    const sourceList = sources
-      .map((s, i) => `[${i + 1}] ${s.title} (${s.docType})`)
-      .join("\n");
+    const sourceBlock =
+      sources.length > 0
+        ? sources
+            .map((s, i) => {
+              const snippet = s.excerpt ? `\nExcerpt: ${s.excerpt.slice(0, 600)}` : "";
+              return `[${i + 1}] ${s.title} (${s.docType})${snippet}`;
+            })
+            .join("\n\n")
+        : "No Memory documents matched this message.";
 
-    const prompt = [
-      "You are a read-only organizational assistant.",
-      "Answer concisely using ONLY the authorized source titles below. Cite sources like [1].",
-      "Never claim to have created tasks, assigned people, or modified records.",
-      `Sources:\n${sourceList}`,
-      `Question: ${question}`,
-    ].join("\n\n");
+    const systemInstruction = [
+      "You are the built-in AI assistant for Organization Management System.",
+      "Be friendly, concise, helpful, and natural — respond appropriately to greetings, general questions, platform how-to questions, workspace overview queries, and document questions.",
+      "When answering about specific internal policies, decisions, or notes, rely strictly on the Authorized Memory Sources below and cite them like [1]. If no document matches a policy question, clearly say so instead of guessing.",
+      "You are strictly read-only: NEVER claim you created, edited, deleted, emailed, or assigned anything. Guide the user to the right page instead.",
+      "Never rank or shame individual members.",
+      "",
+      OMS_HELP_GUIDE,
+      "",
+      `=== Live Workspace Context ===\n${contextBlock}`,
+      "",
+      `=== Authorized Memory Sources (RLS-filtered) ===\n${sourceBlock}`,
+    ].join("\n");
+
+    const trimmedHistory = history.slice(-6).map((turn) => ({
+      role: turn.role === "assistant" ? "model" : "user",
+      parts: [{ text: turn.content.slice(0, 1200) }],
+    }));
+
+    const contents = [...trimmedHistory, { role: "user", parts: [{ text: question }] }];
 
     try {
       const response = await fetch(
@@ -92,14 +191,28 @@ export class GeminiCitationProvider implements AiProvider {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { maxOutputTokens: 400, temperature: 0.2 },
+            systemInstruction: { parts: [{ text: systemInstruction }] },
+            contents,
+            generationConfig: { maxOutputTokens: 600, temperature: 0.35 },
           }),
         }
       );
 
       if (!response.ok) {
-        return new ExtractiveRetrievalProvider().answerFromSources(question, sources);
+        const errBody = await response.text().catch(() => "");
+        const reason =
+          response.status === 400 || response.status === 403
+            ? "Check AI_API_KEY permissions and validity in Vercel."
+            : response.status === 429
+              ? "Rate limit reached — please try again shortly."
+              : `HTTP ${response.status}`;
+        return {
+          mode: "llm_error",
+          provider: this.name,
+          answer: `Gemini is enabled, but the request could not be completed (${reason}).`,
+          sources,
+          note: `Gemini API returned ${response.status}${errBody ? ` (${errBody.slice(0, 120).replace(/\s+/g, " ")})` : ""}.`,
+        };
       }
 
       const data = (await response.json()) as {
@@ -108,7 +221,13 @@ export class GeminiCitationProvider implements AiProvider {
       const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
 
       if (!text) {
-        return new ExtractiveRetrievalProvider().answerFromSources(question, sources);
+        return {
+          mode: "llm_error",
+          provider: this.name,
+          answer: "Gemini returned an empty response. Please rephrase and try again.",
+          sources,
+          note: "Gemini is active, no empty fallback applied.",
+        };
       }
 
       return {
@@ -116,10 +235,19 @@ export class GeminiCitationProvider implements AiProvider {
         provider: this.name,
         answer: text,
         sources,
-        note: "Synthesized by Gemini using RLS-filtered sources only. Human confirmation is required for any action.",
+        note:
+          sources.length > 0
+            ? "Answered by Gemini using live workspace stats and RLS-filtered Memory excerpts. Read-only."
+            : "Answered by Gemini using live workspace stats and platform knowledge. Read-only.",
       };
-    } catch {
-      return new ExtractiveRetrievalProvider().answerFromSources(question, sources);
+    } catch (err) {
+      return {
+        mode: "llm_error",
+        provider: this.name,
+        answer: "Gemini is enabled, but a network error interrupted the request. Please try again.",
+        sources,
+        note: err instanceof Error ? err.message : "Unknown network error.",
+      };
     }
   }
 }
@@ -127,7 +255,7 @@ export class GeminiCitationProvider implements AiProvider {
 export function getAiProvider(
   env: Record<string, string | undefined> = process.env
 ): AiProvider {
-  const provider = env.AI_PROVIDER?.toLowerCase();
+  const provider = env.AI_PROVIDER?.trim().toLowerCase();
   const key = env.AI_API_KEY?.trim();
 
   if (provider === "gemini" && key) {
