@@ -23,6 +23,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  MessageSquare,
   Plus,
   Settings,
   Sparkles,
@@ -36,6 +37,7 @@ interface WorkspaceShellProps {
   myOrgs: OrgSummary[];
   terminology: OrgTerminology;
   userEmail: string;
+  unreadChatCount?: number;
   children: React.ReactNode;
 }
 
@@ -79,6 +81,7 @@ export function WorkspaceShell({
   myOrgs,
   terminology,
   userEmail,
+  unreadChatCount = 0,
   children,
 }: WorkspaceShellProps) {
   const pathname = usePathname();
@@ -102,6 +105,7 @@ export function WorkspaceShell({
   const navItems = [
     { href: `${base}/dashboard`, label: "Dashboard", icon: LayoutDashboard },
     { href: `${base}/my-work`, label: "My Work", icon: UserCheck },
+    { href: `${base}/chat`, label: "Chat", icon: MessageSquare, badge: unreadChatCount },
     { href: `${base}/notifications`, label: "Notifications", icon: Bell },
     { href: `${base}/tasks`, label: "Tasks", icon: CheckSquare },
     { href: `${base}/projects`, label: `${terminology.projectSingular}s`, icon: FolderKanban },
@@ -120,9 +124,9 @@ export function WorkspaceShell({
 
   const mobileTabs = [
     { href: `${base}/dashboard`, label: "Home", icon: LayoutDashboard },
-    { href: `${base}/my-work`, label: "My Work", icon: UserCheck },
+    { href: `${base}/chat`, label: "Chat", icon: MessageSquare, badge: unreadChatCount },
     { href: `${base}/tasks`, label: "Tasks", icon: CheckSquare },
-    { href: `${base}/members`, label: terminology.memberPlural, icon: Users },
+    { href: `${base}/my-work`, label: "My Work", icon: UserCheck },
   ];
 
   function renderSidebarContent(onNavigate?: () => void) {
@@ -193,7 +197,12 @@ export function WorkspaceShell({
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">{item.label}</span>
+                <span className="flex-1 truncate">{item.label}</span>
+                {"badge" in item && item.badge && item.badge > 0 ? (
+                  <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                    {item.badge > 99 ? "99+" : item.badge}
+                  </span>
+                ) : null}
               </Link>
             );
           })}
@@ -293,7 +302,14 @@ export function WorkspaceShell({
                 active ? "text-blue-700" : "text-slate-500 hover:text-slate-900"
               )}
             >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="relative">
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {"badge" in item && item.badge && item.badge > 0 ? (
+                  <span className="absolute -right-2 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-blue-600 px-1 text-[9px] font-bold text-white">
+                    {item.badge > 9 ? "9+" : item.badge}
+                  </span>
+                ) : null}
+              </span>
               <span className="max-w-full truncate">{item.label}</span>
             </Link>
           );

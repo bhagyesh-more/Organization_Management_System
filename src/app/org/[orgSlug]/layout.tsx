@@ -16,6 +16,10 @@ export default async function OrgLayout({
     notFound();
   }
 
+  const { data: unreadChat } = await ctx.supabase.rpc("get_org_chat_total_unread", {
+    target_org_id: ctx.org.id,
+  });
+
   return (
     <WorkspaceShell
       org={{
@@ -27,6 +31,7 @@ export default async function OrgLayout({
       myOrgs={ctx.myOrgs}
       terminology={ctx.terminology}
       userEmail={ctx.user.email ?? ""}
+      unreadChatCount={typeof unreadChat === "number" ? unreadChat : 0}
     >
       {children}
     </WorkspaceShell>
