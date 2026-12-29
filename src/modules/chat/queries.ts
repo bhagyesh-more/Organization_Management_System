@@ -201,7 +201,7 @@ export async function loadChatWorkspaceData(orgSlug: string, requestedChannelId?
     ctx.supabase.rpc("get_org_chat_unread_counts", { target_org_id: ctx.org.id }),
     ctx.supabase
       .from("org_memberships")
-      .select("id, user_id, title, profiles(full_name, email, avatar_url)")
+      .select("id, user_id, title")
       .eq("org_id", ctx.org.id)
       .eq("status", "active"),
     ctx.supabase
@@ -217,8 +217,18 @@ export async function loadChatWorkspaceData(orgSlug: string, requestedChannelId?
     ctx.supabase.rpc("has_org_permission", { target_org_id: ctx.org.id, perm_key: "doc.write" }),
   ]);
 
+  const memberUserIds = (orgMembers ?? []).map((m) => m.user_id);
+  const { data: profiles } =
+    memberUserIds.length > 0
+      ? await ctx.supabase
+          .from("profiles")
+          .select("id, full_name, email, avatar_url")
+          .in("id", memberUserIds)
+      : { data: [] as Array<{ id: string; full_name: string; email: string; avatar_url: string | null }> };
+  const profileMap = new Map((profiles ?? []).map((p) => [p.id, p]));
+
   const members: ChatMemberOption[] = (orgMembers ?? []).map((m) => {
-    const profile = m.profiles as { full_name?: string; email?: string; avatar_url?: string | null } | null;
+    const profile = profileMap.get(m.user_id);
     const email = profile?.email ?? "";
     const name = profile?.full_name?.trim() || email.split("@")[0] || "Member";
     return {

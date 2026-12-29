@@ -500,23 +500,34 @@ async function checkMemberRemovalGuard(
   ctx: NonNullable<Awaited<ReturnType<typeof loadOrgWorkspace>>>,
   membershipId: string
 ): Promise<{ ok: true; targetUserId: string; targetEmail: string } | { ok: false; error: string }> {
-  const { data: target } = await ctx.supabase
+  const { data: target, error: targetError } = await ctx.supabase
     .from("org_memberships")
-    .select("id, user_id, status, profiles(email)")
+    .select("id, user_id, status")
     .eq("org_id", ctx.org.id)
     .eq("id", membershipId)
     .maybeSingle();
+
+  if (targetError) {
+    return { ok: false, error: targetError.message };
+  }
 
   if (!target) {
     return { ok: false, error: "Member not found in this organization." };
   }
 
-  const { data: activeAdminAssignments } = await ctx.supabase
-    .from("member_role_assignments")
-    .select("membership_id, org_memberships!inner(status), roles!inner(is_admin)")
-    .eq("org_id", ctx.org.id)
-    .eq("org_memberships.status", "active")
-    .eq("roles.is_admin", true);
+  const [{ data: activeAdminAssignments }, { data: targetProfile }] = await Promise.all([
+    ctx.supabase
+      .from("member_role_assignments")
+      .select("membership_id, org_memberships!inner(status), roles!inner(is_admin)")
+      .eq("org_id", ctx.org.id)
+      .eq("org_memberships.status", "active")
+      .eq("roles.is_admin", true),
+    ctx.supabase
+      .from("profiles")
+      .select("email")
+      .eq("id", target.user_id)
+      .maybeSingle(),
+  ]);
 
   const activeAdminMemberIds = new Set(
     (activeAdminAssignments ?? []).map((row) => row.membership_id)
@@ -532,8 +543,7 @@ async function checkMemberRemovalGuard(
     return { ok: false, error: guard.reason ?? "Cannot modify this member." };
   }
 
-  const profile = target.profiles as { email?: string } | null;
-  return { ok: true, targetUserId: target.user_id, targetEmail: profile?.email ?? "" };
+  return { ok: true, targetUserId: target.user_id, targetEmail: targetProfile?.email ?? "" };
 }
 
 export async function updateMemberStatusAction(

@@ -50,7 +50,7 @@ export async function sendChatMessageAction(
       .maybeSingle(),
     ctx.supabase
       .from("org_memberships")
-      .select("user_id, profiles(full_name, email)")
+      .select("user_id")
       .eq("org_id", ctx.org.id)
       .eq("status", "active"),
   ]);
@@ -64,8 +64,18 @@ export async function sendChatMessageAction(
     }
   }
 
+  const candidateUserIds = (orgMembers ?? []).map((m) => m.user_id);
+  const { data: candidateProfiles } =
+    candidateUserIds.length > 0
+      ? await ctx.supabase
+          .from("profiles")
+          .select("id, full_name, email")
+          .in("id", candidateUserIds)
+      : { data: [] as Array<{ id: string; full_name: string; email: string }> };
+  const candidateProfileMap = new Map((candidateProfiles ?? []).map((p) => [p.id, p]));
+
   const mentionCandidates = (orgMembers ?? []).map((m) => {
-    const p = m.profiles as { full_name?: string; email?: string } | null;
+    const p = candidateProfileMap.get(m.user_id);
     return {
       userId: m.user_id,
       name: p?.full_name?.trim() || "",
@@ -808,13 +818,23 @@ export async function searchChannelMessagesAction(input: {
       .limit(30),
     ctx.supabase
       .from("org_memberships")
-      .select("user_id, profiles(full_name, email)")
+      .select("user_id")
       .eq("org_id", ctx.org.id),
   ]);
 
+  const searchUserIds = (orgMembers ?? []).map((m) => m.user_id);
+  const { data: searchProfiles } =
+    searchUserIds.length > 0
+      ? await ctx.supabase
+          .from("profiles")
+          .select("id, full_name, email")
+          .in("id", searchUserIds)
+      : { data: [] as Array<{ id: string; full_name: string; email: string }> };
+  const searchProfileMap = new Map((searchProfiles ?? []).map((p) => [p.id, p]));
+
   const nameByUser = new Map<string, string>();
   for (const m of orgMembers ?? []) {
-    const p = m.profiles as { full_name?: string; email?: string } | null;
+    const p = searchProfileMap.get(m.user_id);
     nameByUser.set(m.user_id, p?.full_name?.trim() || p?.email?.split("@")[0] || "Member");
   }
 
@@ -839,13 +859,23 @@ export async function fetchChannelMessagesAction(
 
   const { data: orgMembers } = await ctx.supabase
     .from("org_memberships")
-    .select("id, user_id, title, profiles(full_name, email, avatar_url)")
+    .select("id, user_id, title")
     .eq("org_id", ctx.org.id)
     .eq("status", "active");
 
+  const memberUserIds = (orgMembers ?? []).map((m) => m.user_id);
+  const { data: memberProfiles } =
+    memberUserIds.length > 0
+      ? await ctx.supabase
+          .from("profiles")
+          .select("id, full_name, email, avatar_url")
+          .in("id", memberUserIds)
+      : { data: [] as Array<{ id: string; full_name: string; email: string; avatar_url: string | null }> };
+  const memberProfileMap = new Map((memberProfiles ?? []).map((p) => [p.id, p]));
+
   const memberByUserId = new Map(
     (orgMembers ?? []).map((m) => {
-      const p = m.profiles as { full_name?: string; email?: string; avatar_url?: string | null } | null;
+      const p = memberProfileMap.get(m.user_id);
       const email = p?.email ?? "";
       return [
         m.user_id,
