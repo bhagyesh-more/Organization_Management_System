@@ -60,6 +60,7 @@ import {
   leaveGroupChannelAction,
   markChannelReadAction,
   openProjectChannelAction,
+  removeGroupMemberAction,
   saveMessageToMemoryAction,
   searchChannelMessagesAction,
   sendChatMessageAction,
@@ -928,8 +929,8 @@ export function ChatClient({
                   <button
                     type="button"
                     onClick={() => setModal("add_members")}
-                    title="Add members to group"
-                    aria-label="Add members to group"
+                    title="Manage group members (add/remove)"
+                    aria-label="Manage group members"
                     className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
                   >
                     <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1680,6 +1681,12 @@ export function ChatClient({
                 muted: false,
                 canModerate: true,
                 canPost: true,
+                memberUserIds: [
+                  currentUser.userId,
+                  ...members
+                    .filter((m) => memberIds.includes(m.membershipId))
+                    .map((m) => m.userId),
+                ],
               },
             ]);
             setModal(null);
@@ -1731,6 +1738,7 @@ export function ChatClient({
       {modal === "add_members" && activeChannel ? (
         <AddGroupMembersModal
           members={members}
+          currentMemberUserIds={activeChannel.memberUserIds ?? [currentUser.userId]}
           currentUserId={currentUser.userId}
           onClose={() => setModal(null)}
           onAdd={async (memberIds) => {
@@ -1740,8 +1748,43 @@ export function ChatClient({
               memberMembershipIds: memberIds,
             });
             if (!res.ok) return res.error ?? "Could not add members.";
-            setModal(null);
+            const addedUserIds = members
+              .filter((m) => memberIds.includes(m.membershipId))
+              .map((m) => m.userId);
+            setChannels((prev) =>
+              prev.map((c) =>
+                c.id === activeChannel.id
+                  ? {
+                      ...c,
+                      memberUserIds: Array.from(
+                        new Set([...(c.memberUserIds ?? [currentUser.userId]), ...addedUserIds])
+                      ),
+                    }
+                  : c
+              )
+            );
             showNotice("success", "Members added to group.");
+            router.refresh();
+            return null;
+          }}
+          onRemove={async (targetUserId) => {
+            const res = await removeGroupMemberAction({
+              orgSlug: org.slug,
+              channelId: activeChannel.id,
+              targetUserId,
+            });
+            if (!res.ok) return res.error ?? "Could not remove member.";
+            setChannels((prev) =>
+              prev.map((c) =>
+                c.id === activeChannel.id
+                  ? {
+                      ...c,
+                      memberUserIds: (c.memberUserIds ?? []).filter((id) => id !== targetUserId),
+                    }
+                  : c
+              )
+            );
+            showNotice("success", "Member removed from group.");
             router.refresh();
             return null;
           }}

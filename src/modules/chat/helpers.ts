@@ -33,6 +33,7 @@ export interface ChatChannelView {
   canModerate: boolean;
   canPost: boolean;
   memberCount?: number;
+  memberUserIds?: string[];
 }
 
 export interface ChatReactionSummary {

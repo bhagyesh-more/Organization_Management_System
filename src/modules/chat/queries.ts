@@ -302,6 +302,7 @@ export async function loadChatWorkspaceData(orgSlug: string, requestedChannelId?
       canModerate,
       canPost,
       memberCount: kind === "group" || kind === "dm" ? participants.length : undefined,
+      memberUserIds: kind === "group" || kind === "dm" ? participants : undefined,
     };
   });
 

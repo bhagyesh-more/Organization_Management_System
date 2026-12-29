@@ -280,28 +280,82 @@ export function ProjectChannelModal({
 
 export function AddGroupMembersModal({
   members,
+  currentMemberUserIds = [],
   currentUserId,
   onAdd,
+  onRemove,
   onClose,
 }: {
   members: ChatMemberOption[];
+  currentMemberUserIds?: string[];
   currentUserId: string;
   onAdd: (memberIds: string[]) => Promise<string | null>;
+  onRemove: (userId: string) => Promise<string | null>;
   onClose: () => void;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [removingUserId, setRemovingUserId] = useState<string | null>(null);
 
-  const others = members.filter((m) => m.userId !== currentUserId);
+  const memberSet = new Set(currentMemberUserIds);
+  const currentMembers = members.filter((m) => memberSet.has(m.userId));
+  const candidates = members.filter((m) => m.userId !== currentUserId && !memberSet.has(m.userId));
 
   return (
-    <ModalFrame title="Add members to group" onClose={onClose}>
-      <div className="max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
-        {others.length === 0 ? (
-          <p className="p-4 text-center text-xs text-slate-500">No other members available.</p>
+    <ModalFrame title="Manage group members" onClose={onClose}>
+      {currentMembers.length > 0 ? (
+        <div className="mb-4">
+          <p className="mb-1.5 text-xs font-semibold text-slate-700">
+            Current members ({currentMembers.length})
+          </p>
+          <div className="max-h-40 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+            {currentMembers.map((m) => (
+              <div
+                key={m.userId}
+                className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-slate-800">
+                    {m.name} {m.userId === currentUserId ? "(you)" : ""}
+                  </p>
+                  <p className="truncate text-[11px] text-slate-500">{m.email}</p>
+                </div>
+                {m.userId !== currentUserId ? (
+                  <button
+                    type="button"
+                    disabled={removingUserId !== null}
+                    onClick={async () => {
+                      setError(null);
+                      setRemovingUserId(m.userId);
+                      const err = await onRemove(m.userId);
+                      setRemovingUserId(null);
+                      if (err) setError(err);
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                  >
+                    {removingUserId === m.userId ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3 w-3" />
+                    )}
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      <p className="mb-1.5 text-xs font-semibold text-slate-700">Add members</p>
+      <div className="max-h-44 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+        {candidates.length === 0 ? (
+          <p className="p-4 text-center text-xs text-slate-500">
+            All active members are already in this group.
+          </p>
         ) : (
-          others.map((m) => (
+          candidates.map((m) => (
             <label
               key={m.membershipId}
               className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-50"
@@ -331,22 +385,24 @@ export function AddGroupMembersModal({
           onClick={onClose}
           className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
         >
-          Cancel
+          Close
         </button>
-        <button
-          type="button"
-          disabled={busy || selected.length === 0}
-          onClick={async () => {
-            setError(null);
-            setBusy(true);
-            const err = await onAdd(selected);
-            setBusy(false);
-            if (err) setError(err);
-          }}
-          className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
-        >
-          Add selected
-        </button>
+        {candidates.length > 0 ? (
+          <button
+            type="button"
+            disabled={busy || selected.length === 0}
+            onClick={async () => {
+              setError(null);
+              setBusy(true);
+              const err = await onAdd(selected);
+              setBusy(false);
+              if (err) setError(err);
+            }}
+            className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+          >
+            Add selected
+          </button>
+        ) : null}
       </div>
     </ModalFrame>
   );

@@ -603,6 +603,30 @@ export async function leaveGroupChannelAction(input: {
   return { ok: true };
 }
 
+export async function removeGroupMemberAction(input: {
+  orgSlug: string;
+  channelId: string;
+  targetUserId: string;
+}): Promise<ChatActionResult> {
+  const ctx = await loadOrgWorkspace(input.orgSlug);
+  if (!ctx) return { ok: false, error: "Unauthorized" };
+
+  if (input.targetUserId === ctx.user.id) {
+    return { ok: false, error: "Use Leave group to remove yourself." };
+  }
+
+  const { error } = await ctx.supabase
+    .from("chat_channel_members")
+    .delete()
+    .eq("org_id", ctx.org.id)
+    .eq("channel_id", input.channelId)
+    .eq("user_id", input.targetUserId);
+
+  if (error) return { ok: false, error: error.message };
+  revalidatePath(`/org/${ctx.org.slug}/chat`);
+  return { ok: true };
+}
+
 export async function convertMessageToTaskAction(input: {
   orgSlug: string;
   messageId: string;
